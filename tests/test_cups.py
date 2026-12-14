@@ -93,7 +93,7 @@ def test_parse_scoreboard():
     assert betis["home_logo"].startswith("https://") and betis["home_color"] == "aa0000"
 
 
-def _history(n_teams=40, seasons=(2024, 2025, 2026), seed=1):
+def _history(n_teams=40, seasons=(2023, 2024, 2025, 2026), seed=1):
     rng = np.random.default_rng(seed)
     teams = [f"Club {i:02d}" for i in range(n_teams)]
     strength = np.linspace(0.6, -0.6, n_teams)
@@ -112,25 +112,30 @@ def _history(n_teams=40, seasons=(2024, 2025, 2026), seed=1):
     # next matchday: Tuesday and Wednesday, plus one a month later (next round)
     for i, day in enumerate(["2027-01-19T20:00Z", "2027-01-20T17:45Z", "2027-02-17T20:00Z"]):
         events[2026].append(event(teams[i], teams[-1 - i], day, state="pre", completed=False))
-    return events, teams
+    return [e for y in seasons for e in events[y]], teams
 
 
 def _client(events):
     def handler(request: httpx.Request) -> httpx.Response:
         slug = request.url.path.split("/")[-2]
-        year = int(request.url.params["dates"])
+        year = request.url.params["dates"]
+        assert len(year) == 4  # ESPN serves one calendar year per request
         if slug != "uefa.champions":
             return httpx.Response(200, json={"events": []})
-        return httpx.Response(200, json={"events": events.get(year, [])})
+        return httpx.Response(200, json={"events": [e for e in events if e["date"][:4] == year]})
 
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
 def test_download_caches_and_cups_block(tmp_path):
     events, teams = _history()
+    legacy = tmp_path / "espn" / "UCL" / "2627.csv"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("match_id\n")
     paths = download_cups(tmp_path, NOW, seasons_back=2, client=_client(events))
     assert cache_path(tmp_path, "UCL", 2026) in paths
-    assert cache_path(tmp_path, "UCL", 2024).exists()
+    assert cache_path(tmp_path, "UCL", 2027) in paths  # the coming fixtures
+    assert cache_path(tmp_path, "UCL", 2024).exists() and not legacy.exists()
     m = load_cup_matches(tmp_path)
     assert m["finished"].sum() > 300 and (~m["finished"]).sum() == 3
     assert str(m["kickoff"].dtype) == "datetime64[ns, UTC]"

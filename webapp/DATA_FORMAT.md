@@ -188,7 +188,7 @@ them: the research in `HANDOFF.md` found no edge on totals or handicaps either.
 ```
 
 Only the next round (first future kickoff + 4 days). Results come from ESPN's public
-scoreboard (`data/espn.py`, cached in `data/espn/UCL/{season}.csv`); the model is a
+scoreboard (`data/espn.py`, cached by calendar year in `data/espn/UCL/{year}.csv`); the model is a
 Dixon–Coles fit on all UEFA club competitions, half-life 730 days, no promoted-team prior
 (`cups.py`). There are no free odds for these matches, so there is no `p_market`, `pick` or
 calculator. `new_in_europe` lists the sides (`"home"`, `"away"`) with fewer than 3 weighted

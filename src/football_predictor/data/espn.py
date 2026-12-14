@@ -2,11 +2,13 @@
 
 football-data.co.uk has no European cups, so the Champions League comes from
 `https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={year}`, which
-returns a whole season (July to June) of one competition: qualifiers, league phase and
-knockouts, with kick-off times, final scores, team logos and colours. It has no odds.
+returns one CALENDAR year (January to December) of one competition: main-draw matches only
+(league phase and knockouts, no qualifiers), with kick-off times, final scores, team logos and
+colours. Scheduled matches are listed too, so the next year holds the coming fixtures. It has
+no odds.
 
-Seasons are cached as small CSVs under `<paths.data>/espn/{code}/{season}.csv` (the cloud bot
-keeps `<paths.data>` in Redis). Finished seasons are fetched once; the current one is
+Years are cached as small CSVs under `<paths.data>/espn/{code}/{year}.csv` (the cloud bot
+keeps `<paths.data>` in Redis). Past years are fetched once; the current and the next year are
 refreshed on every update. A network failure keeps the cached copy.
 
 The Champions League model is fitted on every match of the three UEFA competitions (CL,
@@ -69,12 +71,21 @@ def season_start_year(now: datetime | pd.Timestamp) -> int:
     return ts.year if ts.month >= 7 else ts.year - 1
 
 
-def season_url(slug: str, start_year: int) -> str:
-    return f"{BASE_URL}/{slug}/scoreboard?dates={start_year}&limit=1000"
+def year_url(slug: str, year: int) -> str:
+    """ESPN scoreboard for one calendar year of a competition."""
+    return f"{BASE_URL}/{slug}/scoreboard?dates={year}&limit=1000"
 
 
-def cache_path(data_dir: Path, code: str, start_year: int) -> Path:
-    return Path(data_dir) / "espn" / code / f"{season_code(start_year)}.csv"
+def cache_path(data_dir: Path, code: str, year: int) -> Path:
+    return Path(data_dir) / "espn" / code / f"{year}.csv"
+
+
+def _drop_legacy(folder: Path) -> None:
+    """Removes caches from the first version, which named calendar-year files like seasons
+    (`2627.csv` held 2026). Their rows are the same matches, so nothing is lost."""
+    for old in folder.glob("*.csv"):
+        if not old.stem.startswith("20"):
+            old.unlink(missing_ok=True)
 
 
 def empty_cup_matches() -> pd.DataFrame:
@@ -85,9 +96,9 @@ def empty_cup_matches() -> pd.DataFrame:
 def _finalise(df: pd.DataFrame) -> pd.DataFrame:
     df = df.reindex(columns=COLUMNS).copy()
     for c in ("match_id", "league", "season", "home", "away", "result", "stage"):
-        df[c] = df[c].fillna("").astype(str)
+        df[c] = df[c].astype(object).fillna("").astype(str)
     for c in (f"{s}_{k}" for s in ("home", "away") for k in _SIDE_COLS):
-        df[c] = df[c].fillna("").astype(str)
+        df[c] = df[c].astype(object).fillna("").astype(str)
     df["home_goals"] = pd.to_numeric(df["home_goals"], errors="coerce").astype("float64")
     df["away_goals"] = pd.to_numeric(df["away_goals"], errors="coerce").astype("float64")
     df["finished"] = df["finished"].astype(str).str.lower().isin(["true", "1"])
@@ -165,16 +176,15 @@ def parse_scoreboard(payload: Mapping[str, Any], code: str) -> pd.DataFrame:
     return _finalise(df)
 
 
-def fetch_season(client: httpx.Client, code: str, start_year: int) -> pd.DataFrame | None:
-    """One competition season from ESPN; None if the request failed (logged)."""
-    url = season_url(COMPETITIONS[code], start_year)
+def fetch_year(client: httpx.Client, code: str, year: int) -> pd.DataFrame | None:
+    """One calendar year of a competition from ESPN; None if the request failed (logged)."""
+    url = year_url(COMPETITIONS[code], year)
     try:
         resp = client.get(url)
         resp.raise_for_status()
         payload = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
-        season = season_code(start_year)
-        log.warning("espn_fetch_failed", code=code, season=season, error=type(exc).__name__)
+        log.warning("espn_fetch_failed", code=code, year=year, error=type(exc).__name__)
         return None
     return parse_scoreboard(payload, code)
 
@@ -187,11 +197,14 @@ def download_cups(
     codes: Iterable[str] = tuple(COMPETITIONS),
     client: httpx.Client | None = None,
 ) -> list[Path]:
-    """Fetches the current season and `seasons_back` earlier ones of each competition into
-    the cache. Earlier seasons already cached are not fetched again; the current one always
-    is. Returns the cache files now on disk."""
+    """Fetches the calendar years that cover the current season and `seasons_back` earlier
+    ones, plus next year (coming fixtures), for each competition into the cache. Past years
+    already cached are not fetched again; this year and next year always are. Returns the
+    cache files now on disk."""
     ts = pd.Timestamp(now)
-    current = season_start_year(ts.tz_convert("UTC").tz_localize(None) if ts.tzinfo else ts)
+    ts = ts.tz_convert("UTC").tz_localize(None) if ts.tzinfo else ts
+    current = ts.year
+    first = season_start_year(ts) - seasons_back
     own = client is None
     client = client or httpx.Client(
         timeout=30.0, follow_redirects=True, headers={"User-Agent": _USER_AGENT}
@@ -199,12 +212,13 @@ def download_cups(
     paths = []
     try:
         for code in codes:
-            for year in range(current - seasons_back, current + 1):
+            _drop_legacy(Path(data_dir) / "espn" / code)
+            for year in range(first, current + 2):
                 path = cache_path(data_dir, code, year)
                 if path.exists() and year < current:
                     paths.append(path)
                     continue
-                df = fetch_season(client, code, year)
+                df = fetch_year(client, code, year)
                 if df is None or (df.empty and year < current):
                     if path.exists():
                         paths.append(path)
@@ -215,7 +229,7 @@ def download_cups(
                 out["kickoff"] = out["kickoff"].map(lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ"))
                 out.drop(columns=["date"]).to_csv(tmp, index=False)
                 tmp.replace(path)
-                log.info("espn_downloaded", code=code, season=season_code(year), n=len(df))
+                log.info("espn_downloaded", code=code, year=year, n=len(df))
                 paths.append(path)
     finally:
         if own:
@@ -224,7 +238,7 @@ def download_cups(
 
 
 def load_cup_matches(data_dir: Path) -> pd.DataFrame:
-    """Every cached season of every competition, one frame (empty if none)."""
+    """Every cached year of every competition, one frame (empty if none)."""
     frames = []
     for path in sorted((Path(data_dir) / "espn").glob("*/*.csv")):
         try:
