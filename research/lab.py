@@ -631,7 +631,56 @@ def exp_get(q):
     return out
 
 
-EXPERIMENTS = {"get": exp_get, "probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
+def exp_variants(q):
+    """Pre-listed DC variants and simple rules, dev seasons only (holdout untouched)."""
+    from football_predictor.model.elo import elo_probabilities
+
+    leagues = q.get("leagues", "E0").split(",")
+    out = {}
+    variants = {
+        "hl365": {},
+        "hl180": {"half_life": 180.0},
+        "hl270": {"half_life": 270.0},
+        "hl540": {"half_life": 540.0},
+        "noprior": {"prior_weight": 0.0},
+    }
+    m = None
+    for name, kw in variants.items():
+        m, X, lam = prepared(leagues, kw)
+        rows = m.loc[lam.index]
+        mat = grids(lam.lam_home.to_numpy(), lam.lam_away.to_numpy(), lam.rho.to_numpy())
+        mp = market_probs(mat)
+        P = pd.DataFrame({k: mp[k] for k in ("p_h", "p_d", "p_a")}, index=rows.index)
+        pre = devig_first_available(rows, "odds", ("avg",))
+        dev = rows.season.isin(DEV) & pre.notna().all(1)
+        r = {"ll": round(logloss(P[dev], rows.result[dev]), 4),
+             "ll_mkt": round(logloss(pre[dev], rows.result[dev]), 4)}
+        b = bets_1x2(rows, P)
+        r["bets_dev"] = summarize(b)["dev"]
+        if name == "hl365":
+            elo = elo_probabilities(m, k=20, home_adv=60)[["p_h", "p_d", "p_a"]].reindex(rows.index)
+            bl = (P + elo) / 2
+            r["elo_ll"] = round(logloss(elo[dev], rows.result[dev]), 4)
+            r["blend_ll"] = round(logloss(bl[dev], rows.result[dev]), 4)
+            r["blend_bets_dev"] = summarize(bets_1x2(rows, bl))["dev"]
+            for me in (0.08, 0.12):
+                r[f"min_edge_{me}"] = summarize(bets_1x2(rows, P, min_edge=me))["dev"]
+            nod = P.copy()
+            nod["p_d"] = 0.0  # never bet draws (draw prob only used for edge)
+            r["no_draws"] = summarize(bets_1x2(rows, P.assign(p_d=P.p_d * 0)))["dev"]
+            bfe = devig_first_available(rows, "odds", ("bfe",))
+            okb = bfe.notna().all(1)
+            r["bfe_rows"] = int(okb.sum())
+            r["bfe_vs_avg_2"] = summarize(bets_1x2(rows[okb], bfe[okb], min_edge=0.02))
+            r["bfe_vs_b365_2"] = summarize(bets_1x2(rows[okb], bfe[okb], odds_src="b365",
+                                                    min_edge=0.02))
+            r["bfe_vs_max_2"] = summarize(bets_1x2(rows[okb], bfe[okb], odds_src="max",
+                                                   min_edge=0.02))
+        out[name] = r
+    return out
+
+
+EXPERIMENTS = {"variants": exp_variants, "get": exp_get, "probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
                "strats": exp_strats}
 
 
