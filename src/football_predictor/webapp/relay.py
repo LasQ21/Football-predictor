@@ -1,4 +1,4 @@
-"""Talk to the Mini App's API on Vercel (webapp/api) with outbound requests only.
+"""Talk to the Mini App's API on Vercel (api/) with outbound requests only.
 
 The Mac accepts no connections. It pushes state.json to Vercel whenever it changes and polls
 Vercel for commands queued from the Mini App ("mark" a match as placed/skipped, "refresh").
@@ -26,10 +26,9 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from football_predictor.agent import short_error
 from football_predictor.data.fixtures import iso_utc
@@ -37,10 +36,13 @@ from football_predictor.log import get_logger
 from football_predictor.paper import MarkError
 from football_predictor.telegram.texts import OUT, match_name
 
+if TYPE_CHECKING:  # cryptography is only installed for the Mac relay, not in the cloud
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 log = get_logger(__name__)
 
 PUSH_PATH, COMMAND_PATH = "/api/agent/push", "/api/agent/command"
-COMMAND_TTL_S = {"refresh": 600, "mark": 12 * 3600}  # keep in sync with webapp/api/_commands.js
+COMMAND_TTL_S = {"refresh": 600, "mark": 12 * 3600}  # keep in sync with api/_commands.js
 MIN_PUSH_INTERVAL_S = 1800
 REPUSH_AFTER_S = 20 * 3600  # unchanged data is still re-sent about daily (fresh generated_at)
 RELAY_FILE = "relay_state.json"
@@ -50,6 +52,8 @@ MATCH_ID = re.compile(r"^[A-Z0-9]{1,5}-\d{4}-\d{8}-[^\x00-\x1f\x7f]{3,100}$")  #
 
 
 def load_key(b64: str) -> Ed25519PrivateKey:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     return Ed25519PrivateKey.from_private_bytes(base64.b64decode(b64))
 
 
@@ -60,12 +64,12 @@ def public_key_b64(key: Ed25519PrivateKey) -> str:
 
 
 def signed_message(method: str, path: str, body: bytes, ts: int) -> bytes:
-    """`${ts}\\n${METHOD}\\n${path}\\n${sha256hex(body)}`, as webapp/api/_auth.js checkAgent()."""
+    """`${ts}\\n${METHOD}\\n${path}\\n${sha256hex(body)}`, as api/_auth.js checkAgent()."""
     return f"{ts}\n{method}\n{path}\n{hashlib.sha256(body).hexdigest()}".encode()
 
 
 def sign(key: Ed25519PrivateKey, method: str, path: str, body: bytes, ts: int) -> dict[str, str]:
-    """Headers that webapp/api/_auth.js checkAgent() accepts."""
+    """Headers that api/_auth.js checkAgent() accepts."""
     sig = key.sign(signed_message(method, path, body, ts))
     return {"X-Agent-Ts": str(ts), "X-Agent-Sig": base64.b64encode(sig).decode()}
 
@@ -112,18 +116,21 @@ def parse_command(cmd: Any) -> dict[str, Any]:
 
 
 class Relay:
+    """`base_url`, `key` and `client` are needed only to talk to Vercel from the Mac. The cloud
+    worker (cloud.py) passes None and uses just the command runner and `snapshot()`."""
+
     def __init__(
         self,
-        base_url: str,
-        key: Ed25519PrivateKey,
+        base_url: str | None,
+        key: Ed25519PrivateKey | None,
         agent,
         client: httpx.AsyncClient | None = None,
         *,
         refresh: Callable[[], Awaitable[Any]] | None = None,
         store: Path | None = None,
     ):
-        self.base, self.key, self.agent = base_url.rstrip("/"), key, agent
-        self.client = client or httpx.AsyncClient(timeout=30)
+        self.base, self.key, self.agent = (base_url or "").rstrip("/"), key, agent
+        self._client = client
         self.refresh = refresh or (lambda: asyncio.to_thread(agent.update, "app"))
         self.store = Path(store or Path(agent.s.paths.data) / RELAY_FILE)
         self.done: list[dict[str, Any]] = self._load()
@@ -156,7 +163,15 @@ class Relay:
         return self.done[-1] if self.done else None
 
     # --- HTTP ------------------------------------------------------------------------------
+    @property
+    def client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=30)
+        return self._client
+
     async def _request(self, method: str, path: str, body: bytes = b"") -> httpx.Response:
+        if self.key is None or not self.base:
+            raise RuntimeError("relay has no URL or key: not talking to Vercel")
         headers = sign(self.key, method, path, body, int(time.time()))
         if body:
             headers["Content-Type"] = "application/json"
@@ -236,7 +251,7 @@ class Relay:
             if cmd["cmd"] == "mark":
                 self.agent.send(
                     f"⌛ Позначку «{self._action_uk(cmd)}» для {self._match(cmd)} надіслано "
-                    f"{age / 3600:.0f} год тому, коли Mac був офлайн, тож її не збережено. "
+                    f"{age / 3600:.0f} год тому, і бот її тоді не обробив, тож її не збережено. "
                     "Позначте ще раз у застосунку."
                 )
             return rec
@@ -254,7 +269,7 @@ class Relay:
             self.agent.send(f"❌ Позначка для {self._match(cmd)} не збережена: {exc}")
         except Exception as exc:
             log.exception("command_failed", cmd=cmd["cmd"])
-            rec.update(status="failed", error="помилка на Mac")
+            rec.update(status="failed", error="помилка бота")
             self.agent.send(
                 f"❌ Команда «{cmd['cmd']}» із застосунку не виконалась: {short_error(exc)}"
             )

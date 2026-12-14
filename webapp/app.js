@@ -802,7 +802,7 @@ async function boot() {
     state.data = data;
   } catch (err) {
     const why = err && err.message ? esc(err.message) : `Не вдалося завантажити дані (${esc(DATA_URL)}).`;
-    bootEl.innerHTML = `${why}<br><span class="muted">Перевірте з'єднання або чи бот на Mac уже надіслав дані.</span><br><button data-action="retry">Спробувати ще раз</button>`;
+    bootEl.innerHTML = `${why}<br><span class="muted">Перевірте з'єднання. Якщо бот щойно запустився, перше оновлення займає до хвилини.</span><br><button data-action="retry">Спробувати ще раз</button>`;
     return;
   }
   bootEl.hidden = true;

@@ -13,9 +13,6 @@ dependencies = [
     "pyyaml>=6.0",
     "structlog>=24.4",
     "httpx>=0.27",
-    "matplotlib>=3.9",
-    "python-telegram-bot[job-queue]>=21.0",
-    "cryptography>=42",
 ]
 
 [dependency-groups]
@@ -23,6 +20,16 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.6",
 ]
+# Only for running on your own computer (scripts/run_bot.py, backtest charts). The cloud bot
+# on Vercel (api/bot.py) installs just the dependencies above, which keeps the function small.
+local = [
+    "matplotlib>=3.9",
+    "python-telegram-bot[job-queue]>=21.0",
+    "cryptography>=42",
+]
+
+[tool.uv]
+default-groups = ["dev", "local"]
 
 [build-system]
 requires = ["hatchling"]

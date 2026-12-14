@@ -1,6 +1,6 @@
 // Shared by the API routes: storage (Redis or Blob), responses and request authentication.
 import { get, put } from "@vercel/blob";
-import { getCache } from "@vercel/functions";
+import { getCache, waitUntil } from "@vercel/functions";
 import { AuthError, checkAgent, telegramUser } from "./_auth.js";
 import { CommandError, MAX_QUEUE, enqueue } from "./_commands.js";
 
@@ -21,6 +21,20 @@ export async function markAgentSeen() {
 
 export async function agentSeen() {
   try { return (await getCache().get(SEEN)) ?? null; } catch { return null; }
+}
+
+// The cloud bot (api/bot.py) runs queued commands and any update that is due. It is woken by
+// Vercel Cron and by the app: after a command, and when /api/state finds work waiting. The
+// wake-up runs after the response is sent; the bot itself decides whether anything is due.
+export const STALE_S = 30 * 60;
+
+export function kickBot(request, fetchImpl = fetch) {
+  const url = new URL("/api/bot", request.url).toString();
+  const run = fetchImpl(url, { method: "POST", signal: AbortSignal.timeout(290_000) })
+    .then((r) => r.body?.cancel())
+    .catch((err) => console.error("kick bot", err?.name || err));
+  try { waitUntil(run); } catch { /* not on Vercel (tests): the promise still runs */ }
+  return run;
 }
 
 export function env(name) {

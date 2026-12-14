@@ -1,6 +1,0 @@
-# Real data reaches the deployed app only through /api/state (owner-only). A state.json written
-# by scripts/update_webapp.py for local preview must not become a public static file.
-data/
-screenshots/
-DATA_FORMAT.md
-DEPLOY.md

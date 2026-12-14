@@ -41,7 +41,7 @@ def run(coro):
 
 
 def test_signature_matches_the_vercel_side():
-    # The same vectors are verified by webapp/api/_auth.js in tests/js/auth.test.mjs.
+    # The same vectors are verified by api/_auth.js in tests/js/auth.test.mjs.
     assert public_key_b64(KEY) == PUB
     push = sign(KEY, "POST", "/api/agent/push", b'{"hello": "world"}', 1792665000)
     assert push["X-Agent-Ts"] == "1792665000"
@@ -64,7 +64,7 @@ def test_fresh_signature_round_trips_through_the_js_verifier():
     ts = int(time.time())
     h = sign(KEY, "POST", PUSH_PATH, body.encode(), ts)
     script = (
-        "import { checkAgent } from './webapp/api/_auth.js';"
+        "import { checkAgent } from './api/_auth.js';"
         "const a = JSON.parse(process.argv[1]);"
         "checkAgent(a); a.body += ' '; let bad = false;"
         "try { checkAgent(a); } catch { bad = true; }"
@@ -84,7 +84,7 @@ def test_fresh_signature_round_trips_through_the_js_verifier():
 
 
 class FakeVercel:
-    """webapp/api/agent/*: checks the signature like _auth.js, stores pushes, serves the queue."""
+    """api/agent/*: checks the signature like _auth.js, stores pushes, serves the queue."""
 
     def __init__(self):
         self.pushes: list[dict] = []
@@ -273,7 +273,7 @@ def test_parse_command_drops_money_from_skips():
 
 
 def test_js_and_python_ttls_agree():
-    js = (ROOT / "webapp" / "api" / "_commands.js").read_text("utf-8")
+    js = (ROOT / "api" / "_commands.js").read_text("utf-8")
     assert f"refresh: {COMMAND_TTL_S['refresh']}" in js
     assert f"mark: {COMMAND_TTL_S['mark'] // 3600} * 3600" in js
 

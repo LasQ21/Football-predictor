@@ -1,8 +1,8 @@
-// node --test tests/js   (the Vercel API's auth: webapp/api/_auth.js)
+// node --test tests/js   (the Vercel API's auth: api/_auth.js)
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { AuthError, INIT_MAX_AGE_S, checkAgent, telegramUser } from "../../webapp/api/_auth.js";
+import { AuthError, INIT_MAX_AGE_S, checkAgent, telegramUser } from "../../api/_auth.js";
 
 const TOKEN = "123456:TEST-token_for-unit-tests", CHAT = "4242", NOW = 1_792_665_000;
 

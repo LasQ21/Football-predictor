@@ -8,9 +8,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const WEBAPP = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "webapp");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dir = mkdtempSync(join(tmpdir(), "fp-api-"));
-cpSync(join(WEBAPP, "api"), join(dir, "api"), { recursive: true });
+cpSync(join(REPO, "api"), join(dir, "api"), { recursive: true });
 writeFileSync(join(dir, "package.json"), '{"type": "module"}');
 function fakePackage(name, source) {
   const root = join(dir, "node_modules", ...name.split("/"));
@@ -31,7 +31,15 @@ fakePackage("@vercel/blob", `
   }`);
 fakePackage("@vercel/functions", `
   const cache = globalThis.__cache ??= new Map();
-  export function getCache() { return { get: async (k) => cache.get(k), set: async (k, v) => { cache.set(k, v); } }; }`);
+  export function getCache() { return { get: async (k) => cache.get(k), set: async (k, v) => { cache.set(k, v); } }; }
+  export function waitUntil(p) { (globalThis.__waited ??= []).push(p); }`);
+
+// Wake-ups of the cloud bot (kickBot): recorded, never sent.
+const kicks = [];
+globalThis.fetch = async (url, init) => {
+  kicks.push({ url: String(url), method: init?.method });
+  return new Response("{}");
+};
 
 // Secrets of this test only.
 const TOKEN = "123456:TEST-token", CHAT = "4242";
@@ -66,12 +74,14 @@ test("the whole round trip: app -> queue -> Mac -> push -> app", async () => {
   assert.equal((await state.GET(new Request(BASE + "/api/state"))).status, 401);
   assert.equal((await state.GET(app("/api/state", {}, "7"))).status, 401);
   assert.equal((await state.GET(app("/api/state"))).status, 404); // nothing pushed yet
+  assert.deepEqual(kicks.splice(0), [{ url: BASE + "/api/bot", method: "POST" }]); // first run
 
   const body = JSON.stringify({ cmd: "mark", match_id: MID, action: "placed", outcome: "h", odds: 1.7, stake: 100 });
   const res = await command.POST(app("/api/command", { method: "POST", body }));
   assert.equal(res.status, 202);
   const { queued } = await res.json();
   assert.equal(queued.by, 4242);
+  assert.deepEqual(kicks.splice(0), [{ url: BASE + "/api/bot", method: "POST" }]); // runs it now
   assert.equal((await command.POST(app("/api/command", { method: "POST", body: '{"cmd":"kill"}' }))).status, 400);
   assert.equal((await command.POST(app("/api/command", { method: "POST", body: "nope" }))).status, 400);
   assert.equal((await command.POST(app("/api/command", { method: "POST", body }, "7"))).status, 401);
@@ -94,6 +104,19 @@ test("the whole round trip: app -> queue -> Mac -> push -> app", async () => {
   assert.equal((await push.POST(agent("POST", "/api/agent/push", JSON.stringify(done)))).status, 200);
   data = await (await state.GET(app("/api/state"))).json();
   assert.deepEqual(data.pending_commands, []);
+});
+
+test("/api/state wakes the bot only when there is work: pending commands or old data", async () => {
+  const { commands_done } = await (await state.GET(app("/api/state"))).json(); // earlier test's
+  const fresh = { schema_version: 1, upcoming: [], commands_done, generated_at: new Date().toISOString() };
+  assert.equal((await push.POST(agent("POST", "/api/agent/push", JSON.stringify(fresh)))).status, 200);
+  kicks.splice(0);
+  await state.GET(app("/api/state"));
+  assert.deepEqual(kicks, []); // fresh, nothing queued
+  const old = { ...fresh, generated_at: new Date(Date.now() - 31 * 60 * 1000).toISOString() };
+  assert.equal((await push.POST(agent("POST", "/api/agent/push", JSON.stringify(old)))).status, 200);
+  await state.GET(app("/api/state"));
+  assert.equal(kicks.splice(0).length, 1);
 });
 
 test("pushes must be signed and look like a state.json", async () => {

@@ -1,9 +1,9 @@
-// node --test tests/js   (command validation and queue: webapp/api/_commands.js)
+// node --test tests/js   (command validation and queue: api/_commands.js)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   COMMAND_TTL_S, CommandError, MAX_QUEUE, enqueue, liveCommands, pendingCommands, validateCommand,
-} from "../../webapp/api/_commands.js";
+} from "../../api/_commands.js";
 
 const MID = "E0-2627-20261219-Nott'm Forest-Man United";
 

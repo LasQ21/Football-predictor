@@ -1,0 +1,14 @@
+# What Vercel never needs. The site is webapp/ (outputDirectory); the API is api/ (JS + the
+# Python bot, which imports src/ and config/).
+# Real data reaches the deployed app only through /api/state (owner-only). A state.json written
+# by scripts/update_webapp.py for local preview must not become a public static file.
+/data/
+/webapp/data/
+/webapp/screenshots/
+/webapp/*.md
+/reports/
+/logs/
+/deploy/
+/tests/
+/.venv/
+/data_demo/

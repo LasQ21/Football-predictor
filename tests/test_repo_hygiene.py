@@ -26,7 +26,7 @@ def _ignored(paths: list[str]) -> set[str]:
 def test_code_is_not_ignored():
     code = [
         str(p.relative_to(ROOT))
-        for d in ("src", "tests", "scripts", "webapp/api", "deploy", "config")
+        for d in ("src", "tests", "scripts", "api", "deploy", "config")
         for p in (ROOT / d).rglob("*")
         if p.is_file() and "__pycache__" not in p.parts
     ]

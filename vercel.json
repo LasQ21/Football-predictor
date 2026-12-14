@@ -1,0 +1,70 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "webapp",
+  "cleanUrls": true,
+  "functions": {
+    "api/bot.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,webapp/**,reports/**,deploy/**,logs/**,data/**,scripts/**,node_modules/**,**/__pycache__/**,*.md}"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/bot",
+      "schedule": "5 8 * * *"
+    },
+    {
+      "path": "/api/bot",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/bot",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/bot",
+      "schedule": "0 17 * * *"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/((?!api/).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}

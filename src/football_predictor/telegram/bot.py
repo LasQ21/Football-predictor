@@ -11,11 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import time as _time
-from collections.abc import Callable, Iterable, Mapping
-from datetime import UTC, datetime, time, timedelta
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any
 
-import pandas as pd
 from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -26,17 +25,22 @@ from telegram import (
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 from football_predictor.agent import Agent
-from football_predictor.data.fixtures import KYIV
 from football_predictor.log import get_logger
+from football_predictor.schedule import (  # noqa: F401  (re-exported for callers and tests)
+    DAILY_AT,
+    KICKOFF_HORIZON,
+    KICKOFF_LEAD,
+    KICKOFF_MERGE,
+    _utc,
+    catch_up_due,
+    kickoff_run_times,
+    last_due_run,
+)
 from football_predictor.update import UpdateResult
 
 log = get_logger(__name__)
 
 MAX_LEN = 4000  # Telegram's limit is 4096
-DAILY_AT = time(10, 5, tzinfo=KYIV)
-KICKOFF_LEAD = timedelta(hours=2)
-KICKOFF_MERGE = timedelta(minutes=30)  # kick-offs this close share one run
-KICKOFF_HORIZON = timedelta(days=8)
 KICKOFF_JOB = "kickoff:"
 REFUSE_EVERY_S = 3600  # at most one refusal per stranger's chat per hour
 
@@ -73,57 +77,6 @@ def make_notifier(app: Application, chat_id: int, loop: asyncio.AbstractEventLoo
             log.warning("telegram_send_failed", error=type(exc).__name__)
 
     return notify
-
-
-# --- schedule -------------------------------------------------------------------------------
-
-
-def _utc(ts: Any) -> datetime:
-    t = pd.Timestamp(ts)
-    t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
-    return t.to_pydatetime()
-
-
-def kickoff_run_times(
-    upcoming: Iterable[Mapping[str, Any]],
-    now: datetime,
-    lead: timedelta = KICKOFF_LEAD,
-    merge: timedelta = KICKOFF_MERGE,
-    horizon: timedelta = KICKOFF_HORIZON,
-) -> list[datetime]:
-    """When to rerun before kick-offs: `lead` before each, future only, within `horizon`;
-    a kick-off within `merge` of the previous run shares it."""
-    out: list[datetime] = []
-    for t in sorted({_utc(m["kickoff"]) - lead for m in upcoming if m.get("kickoff")}):
-        if t <= now or t > now + horizon:
-            continue
-        if out and t - out[-1] < merge:
-            continue
-        out.append(t)
-    return out
-
-
-def last_due_run(state: Mapping[str, Any] | None, now: datetime) -> datetime:
-    """The most recent scheduled run time at or before `now` (daily 10:05 Kyiv, or 2 h before a
-    kick-off that has not happened yet)."""
-    local = now.astimezone(KYIV)
-    daily = datetime.combine(local.date(), DAILY_AT.replace(tzinfo=None), KYIV)
-    if daily > local:
-        daily -= timedelta(days=1)
-    due = daily.astimezone(UTC)
-    for m in (state or {}).get("upcoming") or []:
-        ko = _utc(m["kickoff"])
-        if ko - KICKOFF_LEAD <= now < ko:
-            due = max(due, ko - KICKOFF_LEAD)
-    return due
-
-
-def catch_up_due(state: Mapping[str, Any] | None, now: datetime) -> bool:
-    """True if a scheduled run was missed (Mac asleep or bot down): no data, or data older
-    than the last due run."""
-    if not state or not state.get("generated_at"):
-        return True
-    return _utc(state["generated_at"]) < last_due_run(state, now)
 
 
 # --- runtime ----------------------------------------------------------------------------------

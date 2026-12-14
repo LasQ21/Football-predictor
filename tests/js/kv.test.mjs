@@ -6,9 +6,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const WEBAPP = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "webapp");
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const dir = mkdtempSync(join(tmpdir(), "fp-kv-"));
-cpSync(join(WEBAPP, "api"), join(dir, "api"), { recursive: true });
+cpSync(join(REPO, "api"), join(dir, "api"), { recursive: true });
 writeFileSync(join(dir, "package.json"), '{"type": "module"}');
 for (const name of ["@vercel/blob", "@vercel/functions"]) {
   const root = join(dir, "node_modules", ...name.split("/"));
@@ -17,7 +17,8 @@ for (const name of ["@vercel/blob", "@vercel/functions"]) {
   writeFileSync(join(root, "index.js"), `
     export async function put() { throw new Error("blob must not be used when Redis is configured"); }
     export async function get() { throw new Error("blob must not be used when Redis is configured"); }
-    export function getCache() { return { get: async () => null, set: async () => {} }; }`);
+    export function getCache() { return { get: async () => null, set: async () => {} }; }
+    export function waitUntil() {}`);
 }
 
 const db = new Map();
@@ -32,6 +33,7 @@ function run([op, key, ...args]) {
   return { error: "unknown command" };
 }
 globalThis.fetch = async (url, init) => {
+  if (String(url).endsWith("/api/bot")) return new Response("{}"); // kickBot
   const body = JSON.parse(init.body);
   calls.push({ url, auth: init.headers.Authorization, cmd: body });
   if (url.endsWith("/multi-exec")) return Response.json(body.map(run));
