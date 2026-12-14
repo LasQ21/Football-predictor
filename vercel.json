@@ -6,6 +6,10 @@
     "api/bot.py": {
       "maxDuration": 300,
       "excludeFiles": "{tests/**,webapp/**,reports/**,deploy/**,logs/**,data/**,scripts/**,node_modules/**,**/__pycache__/**,*.md}"
+    },
+    "api/research.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,webapp/**,reports/**,deploy/**,logs/**,data/**,scripts/**,node_modules/**,**/__pycache__/**,*.md}"
     }
   },
   "crons": [
