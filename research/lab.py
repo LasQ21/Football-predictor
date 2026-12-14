@@ -680,7 +680,61 @@ def exp_variants(q):
     return out
 
 
-EXPERIMENTS = {"variants": exp_variants, "get": exp_get, "probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
+def exp_ucl(q):
+    """Champions League: ESPN data check and walk-forward log-loss of the cup model."""
+    from football_predictor.cups import fit_cup_model
+    from football_predictor.data.espn import download_cups, load_cup_matches
+
+    d = Path("/tmp/fp-lab")
+    download_cups(d, pd.Timestamp("2026-12-14"), seasons_back=int(q.get("back", 5)))
+    m = load_cup_matches(d)
+    if q.get("counts"):
+        g = m.groupby(["league", "season"])
+        return {
+            "n": {f"{k[0]}-{k[1]}": [int(len(v)), int(v.finished.sum()),
+                                     int(len(set(v.home) | set(v.away)))] for k, v in g},
+            "stages": m[m.league == "UCL"].groupby("stage").size().to_dict(),
+            "upcoming_ucl": m[(m.league == "UCL") & ~m.finished].head(5)[
+                ["kickoff", "home", "away", "stage"]].astype(str).to_dict("records"),
+            "neutral": int(m.neutral.sum()),
+        }
+    hl, pw = float(q.get("hl", 730)), float(q.get("pw", 0))
+    years = float(q.get("years", 4))
+    seasons = q.get("seasons", "2324,2425").split(",")
+    ucl = m[(m.league == "UCL") & m.finished & m.season.isin(seasons)]
+    parts = []
+    for _, g in ucl.groupby(ucl.date.dt.to_period("W")):
+        as_of = g.date.min()
+        tr = m[m.finished & (m.date < as_of) & (m.date >= as_of - pd.Timedelta(days=365 * years))]
+        model = fit_cup_model(tr, as_of, half_life_days=hl, prior_weight=pw)
+        p = model.predict(g)
+        p["newh"] = [model.n_matches.get(t, 0.0) < 3 for t in g.home]
+        p["newa"] = [model.n_matches.get(t, 0.0) < 3 for t in g.away]
+        parts.append(p)
+    P = pd.concat(parts)
+    rows = ucl.loc[P.index]
+    out = {}
+    for season in seasons:
+        sel = rows.season == season
+        prior = m[(m.league == "UCL") & m.finished & (m.season < season)].result
+        shares = prior.value_counts(normalize=True).reindex(["H", "D", "A"]).to_numpy(float)
+        base = pd.DataFrame(np.tile(shares, (int(sel.sum()), 1)), index=rows.index[sel],
+                            columns=["p_h", "p_d", "p_a"])
+        main = sel & ~rows.stage.str.contains("qual")
+        out[season] = {
+            "n": int(sel.sum()), "ll": round(logloss(P.loc[sel, ["p_h", "p_d", "p_a"]],
+                                                     rows.result[sel]), 4),
+            "ll_base": round(logloss(base, rows.result[sel]), 4),
+            "n_main": int(main.sum()),
+            "ll_main": round(logloss(P.loc[main, ["p_h", "p_d", "p_a"]], rows.result[main]), 4),
+            "n_new": int((P.newh | P.newa)[sel].sum()),
+        }
+    sel = rows.index
+    out["all"] = {"ll": round(logloss(P[["p_h", "p_d", "p_a"]], rows.result), 4), "n": len(sel)}
+    return out
+
+
+EXPERIMENTS = {"ucl": exp_ucl, "variants": exp_variants, "get": exp_get, "probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
                "strats": exp_strats}
 
 
