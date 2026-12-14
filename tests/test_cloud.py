@@ -62,8 +62,14 @@ class FakeTelegram(cloud.Telegram):
         super().__init__(TOKEN, client=None)
         self.calls: list[tuple[str, dict]] = []
 
+    webhook_url = ""
+
     def call(self, method, **params):
         self.calls.append((method, params))
+        if method == "setWebhook":
+            self.webhook_url = params["url"]
+        if method == "getWebhookInfo":
+            return {"url": self.webhook_url}
         return True
 
     def texts(self) -> list[str]:
@@ -260,6 +266,13 @@ def test_webhook_registered_once_in_production(tmp_path, monkeypatch):
     make_bot(tmp_path, kv, tg).run("cron")
     hooks = [p for m, p in tg.calls if m == "setWebhook"]
     assert len(hooks) == 1
+    # 7 hours later it checks; a Mac bot removed the webhook meanwhile, so it is set again.
+    later = datetime(2026, 12, 14, 16, 0, tzinfo=UTC)
+    tg.webhook_url = ""
+    bot = make_bot(tmp_path, kv, tg)
+    bot.now = lambda: later
+    bot.ensure_webhook()
+    assert [m for m, _ in tg.calls].count("setWebhook") == 2
     assert hooks[0]["url"] == "https://fp.example.app/api/bot"
     assert hooks[0]["secret_token"] == cloud.webhook_secret(TOKEN)
     assert TOKEN not in hooks[0]["secret_token"]

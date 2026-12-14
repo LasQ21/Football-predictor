@@ -389,12 +389,20 @@ class CloudBot:
             return
         fp = hashlib.sha256(f"{base}\n{self.tg._token}".encode()).hexdigest()[:16]
         meta = self.kv.get_json(K_META, {}) or {}
-        if meta.get("webhook") == fp:
+        now = self.now().timestamp()
+        if meta.get("webhook") == fp and now - float(meta.get("webhook_checked") or 0) < 6 * 3600:
             return
+        url = f"{base}/api/bot"
         try:
+            if meta.get("webhook") == fp:  # every 6 h: still ours? (run_bot.py on a Mac removes it)
+                info = self.tg.call("getWebhookInfo") or {}
+                if info.get("url") == url:
+                    meta["webhook_checked"] = now
+                    self.kv.set_json(K_META, meta)
+                    return
             self.tg.call(
                 "setWebhook",
-                url=f"{base}/api/bot",
+                url=url,
                 secret_token=webhook_secret(self.tg._token),
                 allowed_updates=["message"],
             )
@@ -407,9 +415,9 @@ class CloudBot:
         except TelegramError as exc:
             log.warning("webhook_failed", error=str(exc))
             return
-        meta["webhook"] = fp
+        meta.update(webhook=fp, webhook_checked=now)
         self.kv.set_json(K_META, meta)
-        log.info("webhook_set", url=f"{base}/api/bot")
+        log.info("webhook_set", url=url)
 
     # --- Telegram updates -------------------------------------------------------------------
     def handle_update(self, update: Mapping[str, Any]) -> None:

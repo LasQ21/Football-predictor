@@ -47,33 +47,28 @@ uv run scripts/update_webapp.py --demo --offline   # синтетична ліг
 Подивитися сторінку в браузері: `cd webapp && python3 -m http.server 8000` →
 http://127.0.0.1:8000.
 
-### 5. Telegram-бот (на Mac)
+### 5. Бот і Mini App у хмарі (Vercel)
 
-1. Створіть бота в @BotFather, токен — у `.env` як `TG_BOT`.
-2. Напишіть боту `/start`, потім `uv run scripts/telegram_chat_id.py` і впишіть число в `.env`
-   як `TG_CHAT_ID`. Бот відповідає лише цьому акаунту.
-3. Перевірка: `uv run scripts/run_bot.py --once` (одне оновлення, потім вихід).
-4. Постійна робота: `deploy/install_bot.sh` (launchd: старт при вході, перезапуск при збої;
-   логи — `logs/bot.err.log`). Зупинити:
-   `launchctl bootout gui/$(id -u)/com.footballpredictor.bot`.
+Бот працює на Vercel, Mac не потрібен (детально — `webapp/DEPLOY.md`):
 
-Бот оновлює дані щодня о 10:05 за Києвом і за 2 год до кожного матчу; пише лише коли є нові
-підказки або розраховані ставки. Команди: `/picks`, `/bank`, `/refresh`, `/start`.
-Якщо Mac спав, пропущене оновлення виконується після пробудження.
+1. Створіть бота в @BotFather. Напишіть йому `/start`, потім `uv run scripts/telegram_chat_id.py`
+   (з токеном у `.env`) — це ваш `TG_CHAT_ID`. Бот відповідає лише цьому акаунту.
+2. Проєкт на Vercel з кореня репозиторію (`vercel.json` усе налаштовує), під'єднати Upstash
+   Redis store (Storage → Connect Project).
+3. Змінні на Vercel: `TG_BOT`, `TG_CHAT_ID` (`KV_REST_API_URL` і `KV_REST_API_TOKEN` додає
+   Redis). Redeploy.
+4. Один раз відкрити `https://<проєкт>.vercel.app/api/bot`: перше оновлення і вебхук Telegram.
 
-### 6. Mini App на Vercel
+Бот оновлює дані щодня о 10:05 за Києвом і за 2 год до матчів (Vercel Cron будить його 4 рази на
+день, а також застосунок і команди); пише лише коли є нові підказки або розраховані ставки.
+Команди: `/picks`, `/bank`, `/refresh`, `/start`. Позначки «Поставив»/«Пропустив» із
+застосунку бот записує як ваші реальні ставки (окремо від віртуального банку), видно в `/bank`.
 
-Коротко (детально — `webapp/DEPLOY.md`):
+### 6. Бот на Mac (необов'язково)
 
-1. `uv run scripts/webapp_keys.py` → `WEBAPP_SIGNING_KEY` у `.env` і `AGENT_PUBLIC_KEY` для Vercel.
-2. Новий проєкт на Vercel з Root Directory `webapp`, під'єднати Upstash Redis store
-   (Storage → Connect Project).
-3. Змінні на Vercel: `TG_BOT`, `TG_CHAT_ID`, `AGENT_PUBLIC_KEY` (`KV_REST_API_URL` і
-   `KV_REST_API_TOKEN` — автоматично від Redis).
-4. Адресу проєкту — у `.env` як `WEBAPP_URL`, перезапустити бота (`deploy/install_bot.sh`).
-
-Позначки «Поставив»/«Пропустив» із застосунку потрапляють у журнал на Mac як ваші реальні
-ставки (окремо від віртуального банку) і видно в `/bank`.
+Старий режим: `uv run scripts/run_bot.py` (або `deploy/install_bot.sh` для launchd) і
+`uv run scripts/webapp_keys.py` → `AGENT_PUBLIC_KEY` на Vercel. Не запускайте разом із
+хмарним ботом.
 
 ### Тести
 
