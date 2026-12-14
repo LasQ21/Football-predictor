@@ -29,6 +29,7 @@ import gzip
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets as _secrets
 import tempfile
@@ -42,7 +43,7 @@ import httpx
 
 from football_predictor.agent import Agent, short_error
 from football_predictor.config import Settings, load_settings
-from football_predictor.log import get_logger
+from football_predictor.log import RedactSecrets, get_logger
 from football_predictor.paper import Ledger
 from football_predictor.schedule import catch_up_due
 from football_predictor.telegram import texts
@@ -406,18 +407,29 @@ class CloudBot:
                 secret_token=webhook_secret(self.tg._token),
                 allowed_updates=["message"],
             )
-            if self.chat_id is not None:
-                self.tg.call(
-                    "setChatMenuButton",
-                    chat_id=self.chat_id,
-                    menu_button={"type": "web_app", "text": "Прогнози", "web_app": {"url": base}},
-                )
         except TelegramError as exc:
             log.warning("webhook_failed", error=str(exc))
             return
+        self.set_menu_button(base)
         meta.update(webhook=fp, webhook_checked=now)
         self.kv.set_json(K_META, meta)
         log.info("webhook_set", url=url)
+
+    def set_menu_button(self, base: str) -> bool:
+        """The "Прогнози" button next to the message box. Telegram refuses it ("user not found")
+        until the owner has written to the bot; /start sets it again."""
+        if self.tg is None or self.chat_id is None:
+            return False
+        try:
+            self.tg.call(
+                "setChatMenuButton",
+                chat_id=self.chat_id,
+                menu_button={"type": "web_app", "text": "Прогнози", "web_app": {"url": base}},
+            )
+        except TelegramError as exc:
+            log.warning("menu_button_failed", error=str(exc))
+            return False
+        return True
 
     # --- Telegram updates -------------------------------------------------------------------
     def handle_update(self, update: Mapping[str, Any]) -> None:
@@ -468,7 +480,7 @@ class CloudBot:
             return
         button = {"text": "⚽ Відкрити прогнози", "web_app": {"url": base}}
         self._reply(chat, f"{INTRO}\n\n{HELP}", reply_markup={"inline_keyboard": [[button]]})
-        self.ensure_webhook()
+        self.set_menu_button(base)
 
     def _picks(self, chat: int) -> None:
         self._reply(chat, texts.picks_text(self.kv.get_json(K_STATE)))
@@ -510,6 +522,16 @@ def public_url() -> str | None:
 # --- HTTP entry point (api/bot.py) -------------------------------------------------------------
 
 
+def quiet_http_logs() -> None:
+    """httpx logs every request URL at INFO, and a Telegram URL contains the bot token: keep
+    those at WARNING, and mask any token that still reaches a log line."""
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    for handler in logging.getLogger().handlers:
+        if not any(isinstance(f, RedactSecrets) for f in handler.filters):
+            handler.addFilter(RedactSecrets())
+
+
 def bot_from_env(**kwargs: Any) -> CloudBot:
     token = os.environ.get("TG_BOT")
     chat = os.environ.get("TG_CHAT_ID")
@@ -528,6 +550,7 @@ def handle_http(
     make_bot: Callable[[], CloudBot] = bot_from_env,
 ) -> tuple[int, dict[str, Any]]:
     """(status, JSON body) for one request to /api/bot."""
+    quiet_http_logs()
     h = {k.lower(): v for k, v in headers.items()}
     started = time.time()
     try:

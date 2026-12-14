@@ -312,3 +312,30 @@ def test_telegram_errors_never_contain_the_token():
     with pytest.raises(cloud.TelegramError) as err:
         tg.send(1, "hi")
     assert TOKEN not in str(err.value)
+
+
+def test_http_logs_never_carry_the_token(tmp_path):
+    import logging
+
+    kv = FakeKV()
+    kv.data[cloud.PREFIX + cloud.K_STATE] = json.dumps(dict(state(), generated_at=FRESH))
+    cloud.handle_http("GET", {}, b"", make_bot=lambda: make_bot(tmp_path, kv))
+    assert logging.getLogger("httpx").level == logging.WARNING
+
+
+def test_menu_button_refusal_keeps_the_webhook(tmp_path, monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("WEBAPP_URL", "https://example.vercel.app")
+    kv, tg = FakeKV(), FakeTelegram()
+    real = tg.call
+
+    def call(method, **params):
+        if method == "setChatMenuButton":
+            raise cloud.TelegramError("setChatMenuButton: Bad Request: user not found")
+        return real(method, **params)
+
+    tg.call = call
+    kv.data[cloud.PREFIX + cloud.K_STATE] = json.dumps(dict(state(), generated_at=FRESH))
+    make_bot(tmp_path, kv, tg).run("cron")
+    make_bot(tmp_path, kv, tg).run("cron")
+    assert [m for m, _ in tg.calls].count("setWebhook") == 1
