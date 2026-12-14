@@ -10,7 +10,11 @@
 Модель не обігрує ринок: log-loss DC 0.974 проти ринку 0.958; на фіксованих ставках ROI −6.4% (90% ДІ −11.8% … −0.6%), CLV −5.5%. Гейт не пройдено → тільки паперовий режим.
 
 ## Залишилось
-1. Незалежне рев'ю коду (було запущене в попередній сесії; результат міг не потрапити в цей коміт) — повторити.
+1. Незалежне рев'ю зроблено (190 pytest + 38 JS тестів, витоків майбутнього в бектесті немає, арифметика перерахована незалежно). Відкриті пункти:
+   - Паперова пауза після просідання −30% (`export.py` `select_picks`) ніколи не знімається — треба скидати пік на початку сезону, як у бектесті.
+   - Черга команд на Vercel: read-modify-write; зробити атомарний `RPUSH` у Redis (`webapp/api/command.js`, `_lib.js`).
+   - `min_stake_skipped` не враховує тижневий ліміт (завищене число в звіті).
+   - DEPLOY.md: дописати `KV_REST_API_URL`/`KV_REST_API_TOKEN`; `install_bot.sh`: пауза між `bootout` і `bootstrap`; ротація логів.
 2. Vercel: проєкт `football-predictor` (team `the-best-team1`) створено, змінні `TG_BOT`, `TG_CHAT_ID`, `AGENT_PUBLIC_KEY` додано.
    - Підключити сховище Upstash Redis `kse-spark-bot` до проєкту (Vercel → Storage → kse-spark-bot → Connect Project) — API читає `KV_REST_API_URL`/`KV_REST_API_TOKEN`, ключі з префіксом `football-predictor:`. Blob не використовувати: ліміт команди вичерпано.
    - Production уже задеплоєно з цього репозиторію (Root Directory = `webapp`): https://football-predictor-smoky.vercel.app. Для автодеплою на кожен push підключити репозиторій у Vercel → Settings → Git.
