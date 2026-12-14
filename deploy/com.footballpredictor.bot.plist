@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Telegram bot + Mini App relay on macOS: starts at login, restarts on crash.
+     Install: deploy/install_bot.sh (fills in __ROOT__ and __UV__). -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.footballpredictor.bot</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__UV__</string>
+        <string>run</string>
+        <string>--quiet</string>
+        <string>scripts/run_bot.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__ROOT__</string>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>__ROOT__/logs/bot.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__ROOT__/logs/bot.err.log</string>
+</dict>
+</plist>

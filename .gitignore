@@ -1,0 +1,16 @@
+# Anchored with a leading / where a name could also match a source folder
+# (src/football_predictor/data/ is code and must be committed).
+/data/
+/webapp/data/
+/reports/*
+!/reports/.gitkeep
+/logs/
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.ruff_cache/
+/data_demo/
+node_modules/
+.vercel/

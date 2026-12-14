@@ -1,0 +1,61 @@
+# Non-secret configuration. Secrets (later: Telegram token, odds API key) live in .env.
+
+mode: backtest            # backtest | paper   (no live mode: bets are placed by hand, if at all)
+
+paths:
+  data: data
+  reports: reports
+  logs: logs
+
+# football-data.co.uk league codes: E0 = Premier League, SP1 = La Liga, D1 = Bundesliga,
+# I1 = Serie A, F1 = Ligue 1. Seasons as football-data writes them: "1516" = 2015/16.
+data:
+  base_url: https://football-data.co.uk/mmz4281
+  leagues: [E0]
+  first_season: "1213"
+  last_season: "2627"
+
+model:
+  # Elo: rating update speed, home bonus in rating points, draw handled by an ordered model.
+  elo_k: 20
+  elo_home_adv: 60
+  # Dixon-Coles: time-decay half-life of match weights, refit cadence, max goals in the grid.
+  dc_half_life_days: 365
+  dc_refit_days: 7
+  dc_max_goals: 10
+  dc_min_train_matches: 380     # need at least one full season before predicting
+  # Which probabilities drive the bets: elo | dixon_coles | blend (average of the two)
+  use: dixon_coles
+
+# Which odds you would actually get. football-data columns:
+#   avg  = market average before the match (closest to a typical Ukrainian bookmaker)
+#   max  = best price across bookmakers (unrealistic for one account: shown for reference only)
+#   b365 = Bet365
+# Closing Pinnacle odds (else Betfair Exchange, else market average) are the "fair" reference
+# for CLV.
+betting:
+  bet_odds: avg
+  initial_bankroll: 1000        # UAH, virtual
+  min_edge: 0.05                # bet only if p_model * odds - 1 >= 5%
+  max_edge: 0.25                # sanity filter: an edge above 25% on a priced outcome is almost
+                                # surely a model error (e.g. a promoted team the model has barely
+                                # seen), not a gift from the bookmaker -> no bet on that match
+  max_odds: 5.0                 # long shots: model errors are largest there
+  kelly_fraction: 0.25          # quarter Kelly
+  max_stake_pct: 0.03           # never more than 3% of the bankroll on one match
+  max_bets_per_round: 5         # per calendar week
+  min_stake: 10                 # UAH; Ukrainian bookmakers' usual minimum
+  drawdown_kill: 0.30           # stop betting for the rest of the season after -30% from peak
+
+# Gate, fixed BEFORE the first backtest run (2026-12-14), not tuned afterwards.
+# Strategy v2, 2026-12-14: added max_edge and promoted-team prior after a real-data sanity
+# check, before re-reading backtest results. (Dixon-Coles now shrinks teams with few weighted
+# matches toward the mean strength of the 3 weakest established clubs; see
+# model/dixon_coles.py. No other parameter was changed, and none was tuned on backtest results.)
+# The gate thresholds below are unchanged.
+# The model is worth paper-trading only if, out of sample, ALL hold:
+gate:
+  min_bets: 300
+  min_roi: 0.0                  # total profit / total staked > 0
+  min_mean_clv: 0.0             # average (bet odds / Pinnacle closing fair odds - 1) > 0
+  max_drawdown: 0.40

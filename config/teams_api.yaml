@@ -1,0 +1,167 @@
+# Written by scripts/fetch_teams.py from the football-data.org API v4. Do not edit by hand:
+# hand-made display data (Ukrainian names, badge colours) lives in config/teams.yaml.
+# Key = team name as in the football-data.co.uk CSVs. crest_url is the API's crest link;
+# the app loads it at runtime (images are never copied into this repo).
+teams:
+  Arsenal:
+    api_id: 57
+    api_name: Arsenal FC
+    tla: ARS
+    crest_url: https://crests.football-data.org/57.png
+    club_colors: Red / White
+  Aston Villa:
+    api_id: 58
+    api_name: Aston Villa FC
+    tla: AVL
+    crest_url: https://crests.football-data.org/58.png
+    club_colors: Claret / Sky Blue
+  Bournemouth:
+    api_id: 1044
+    api_name: AFC Bournemouth
+    tla: BOU
+    crest_url: https://crests.football-data.org/bournemouth.png
+    club_colors: Red / Black
+  Brentford:
+    api_id: 402
+    api_name: Brentford FC
+    tla: BRE
+    crest_url: https://crests.football-data.org/402.png
+    club_colors: Red / White / Black
+  Brighton:
+    api_id: 397
+    api_name: Brighton & Hove Albion FC
+    tla: BHA
+    crest_url: https://crests.football-data.org/397.png
+    club_colors: Blue / White
+  Burnley:
+    api_id: 328
+    api_name: Burnley FC
+    tla: BUR
+    crest_url: https://crests.football-data.org/328.png
+    club_colors: Claret / Sky Blue
+  Chelsea:
+    api_id: 61
+    api_name: Chelsea FC
+    tla: CHE
+    crest_url: https://crests.football-data.org/61.png
+    club_colors: Royal Blue / White
+  Coventry:
+    api_id: 1076
+    api_name: Coventry City FC
+    tla: COV
+    crest_url: https://crests.football-data.org/1076.png
+    club_colors: Sky Blue / White
+  Crystal Palace:
+    api_id: 354
+    api_name: Crystal Palace FC
+    tla: CRY
+    crest_url: https://crests.football-data.org/354.png
+    club_colors: Red / Blue
+  Everton:
+    api_id: 62
+    api_name: Everton FC
+    tla: EVE
+    crest_url: https://crests.football-data.org/62.png
+    club_colors: Blue / White
+  Fulham:
+    api_id: 63
+    api_name: Fulham FC
+    tla: FUL
+    crest_url: https://crests.football-data.org/63.png
+    club_colors: White / Black
+  Hull:
+    api_id: 322
+    api_name: Hull City AFC
+    tla: HUL
+    crest_url: https://crests.football-data.org/322.png
+    club_colors: Orange / Black
+  Ipswich:
+    api_id: 349
+    api_name: Ipswich Town FC
+    tla: IPS
+    crest_url: https://crests.football-data.org/349.png
+    club_colors: Blue / White
+  Leeds:
+    api_id: 341
+    api_name: Leeds United FC
+    tla: LEE
+    crest_url: https://crests.football-data.org/341.png
+    club_colors: White / Blue
+  Leicester:
+    api_id: 338
+    api_name: Leicester City FC
+    tla: LEI
+    crest_url: https://crests.football-data.org/338.png
+    club_colors: Royal Blue / White
+  Liverpool:
+    api_id: 64
+    api_name: Liverpool FC
+    tla: LIV
+    crest_url: https://crests.football-data.org/64.png
+    club_colors: Red / White
+  Luton:
+    api_id: 389
+    api_name: Luton Town FC
+    tla: LUT
+    crest_url: https://crests.football-data.org/389.png
+    club_colors: White / Navy Blue / Orange
+  Man City:
+    api_id: 65
+    api_name: Manchester City FC
+    tla: MCI
+    crest_url: https://crests.football-data.org/65.png
+    club_colors: Sky Blue / White
+  Man United:
+    api_id: 66
+    api_name: Manchester United FC
+    tla: MUN
+    crest_url: https://crests.football-data.org/66.png
+    club_colors: Red / White
+  Newcastle:
+    api_id: 67
+    api_name: Newcastle United FC
+    tla: NEW
+    crest_url: https://crests.football-data.org/67.png
+    club_colors: Black / White
+  Nott'm Forest:
+    api_id: 351
+    api_name: Nottingham Forest FC
+    tla: NOT
+    crest_url: https://crests.football-data.org/351.png
+    club_colors: Red / White
+  Sheffield United:
+    api_id: 356
+    api_name: Sheffield United FC
+    tla: SHE
+    crest_url: https://crests.football-data.org/356.png
+    club_colors: Red / White / Black
+  Southampton:
+    api_id: 340
+    api_name: Southampton FC
+    tla: SOU
+    crest_url: https://crests.football-data.org/340.png
+    club_colors: Red / White / Black
+  Sunderland:
+    api_id: 71
+    api_name: Sunderland AFC
+    tla: SUN
+    crest_url: https://crests.football-data.org/71.png
+    club_colors: Red / White
+  Tottenham:
+    api_id: 73
+    api_name: Tottenham Hotspur FC
+    tla: TOT
+    crest_url: https://crests.football-data.org/73.png
+    club_colors: Navy Blue / White
+  West Ham:
+    api_id: 563
+    api_name: West Ham United FC
+    tla: WHU
+    crest_url: https://crests.football-data.org/563.png
+    club_colors: Claret / Sky Blue
+  Wolves:
+    api_id: 76
+    api_name: Wolverhampton Wanderers FC
+    tla: WOL
+    crest_url: https://crests.football-data.org/76.png
+    club_colors: Black / Gold

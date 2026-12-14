@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Прогнози АПЛ</title>
+  <link rel="preload" href="fonts/unbounded-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <main id="app">
+    <div class="boot" id="boot">Завантажую дані…</div>
+
+    <!-- Overview: bankroll, chart, stats, honesty block. Hidden while a match is open. -->
+    <section id="home" hidden>
+      <header class="hero" id="hero"></header>
+      <div class="tabs-wrap" id="tabsWrap">
+        <div class="tabs" role="tablist" aria-label="Розділи">
+          <button role="tab" id="tab-matches" data-tab="matches" aria-controls="view-matches" aria-selected="true">Матчі</button>
+          <button role="tab" id="tab-history" data-tab="history" aria-controls="view-history" aria-selected="false">Історія</button>
+          <button role="tab" id="tab-model" data-tab="model" aria-controls="view-model" aria-selected="false">Модель</button>
+          <span class="tabs-thumb" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div role="tabpanel" class="view" id="view-matches" aria-labelledby="tab-matches"></div>
+      <div role="tabpanel" class="view" id="view-history" aria-labelledby="tab-history" hidden></div>
+      <div role="tabpanel" class="view" id="view-model" aria-labelledby="tab-model" hidden></div>
+      <p class="colophon" id="colophon"></p>
+    </section>
+
+    <!-- One match, opened from a card; Telegram's BackButton (or the browser's) closes it. -->
+    <section id="detail" hidden></section>
+  </main>
+  <script src="remote.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

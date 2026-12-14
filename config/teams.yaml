@@ -1,0 +1,56 @@
+# Team display data for the Telegram Mini App (webapp/). Not used by the model.
+#
+# Key = team name exactly as in football-data.co.uk CSVs (HomeTeam/AwayTeam columns).
+#   code     3-letter code shown inside the generated badge
+#   name_uk  Ukrainian display name
+#   colors   [primary, secondary] hex: the generated badge and the probability bar use them
+#   crest_url (optional) image URL of your own; the app falls back to the generated badge
+#             if it fails to load. Leave it out unless you have the right to use the image.
+#
+# Premier League 2026/27 (20 clubs), then recently relegated clubs, so older seasons and
+# next season's promoted clubs render too. Add a club here when it first appears in a CSV.
+
+teams:
+  # --- Premier League 2026/27 ---
+  Arsenal:            {code: ARS, name_uk: "Арсенал",            colors: ["#EF0107", "#FFFFFF"]}
+  Aston Villa:        {code: AVL, name_uk: "Астон Вілла",        colors: ["#670E36", "#95BFE5"]}
+  Bournemouth:        {code: BOU, name_uk: "Борнмут",            colors: ["#DA291C", "#000000"]}
+  Brentford:          {code: BRE, name_uk: "Брентфорд",          colors: ["#E30613", "#FFFFFF"]}
+  Brighton:           {code: BHA, name_uk: "Брайтон",            colors: ["#0057B8", "#FFFFFF"]}
+  Chelsea:            {code: CHE, name_uk: "Челсі",              colors: ["#034694", "#FFFFFF"]}
+  Coventry:           {code: COV, name_uk: "Ковентрі Сіті",      colors: ["#59CBE8", "#FFFFFF"]}
+  Crystal Palace:     {code: CRY, name_uk: "Крістал Пелас",      colors: ["#1B458F", "#C4122E"]}
+  Everton:            {code: EVE, name_uk: "Евертон",            colors: ["#003399", "#FFFFFF"]}
+  Fulham:             {code: FUL, name_uk: "Фулгем",             colors: ["#FFFFFF", "#000000"]}
+  Hull:               {code: HUL, name_uk: "Галл Сіті",          colors: ["#F5A12D", "#000000"]}
+  Ipswich:            {code: IPS, name_uk: "Іпсвіч Таун",        colors: ["#0044A9", "#FFFFFF"]}
+  Leeds:              {code: LEE, name_uk: "Лідс Юнайтед",       colors: ["#FFFFFF", "#1D428A"]}
+  Liverpool:          {code: LIV, name_uk: "Ліверпуль",          colors: ["#C8102E", "#FFFFFF"]}
+  Man City:           {code: MCI, name_uk: "Манчестер Сіті",     colors: ["#6CABDD", "#1C2C5B"]}
+  Man United:         {code: MUN, name_uk: "Манчестер Юнайтед",  colors: ["#DA291C", "#FBE122"]}
+  Newcastle:          {code: NEW, name_uk: "Ньюкасл",            colors: ["#241F20", "#FFFFFF"]}
+  "Nott'm Forest":    {code: NFO, name_uk: "Ноттінгем Форест",   colors: ["#DD0000", "#FFFFFF"]}
+  Sunderland:         {code: SUN, name_uk: "Сандерленд",         colors: ["#EB172B", "#FFFFFF"]}
+  Tottenham:          {code: TOT, name_uk: "Тоттенгем",          colors: ["#FFFFFF", "#132257"]}
+
+  # --- Relegated recently ---
+  West Ham:           {code: WHU, name_uk: "Вест Гем",           colors: ["#7A263A", "#1BB1E7"]}
+  Burnley:            {code: BUR, name_uk: "Бернлі",             colors: ["#6C1D45", "#99D6EA"]}
+  Wolves:             {code: WOL, name_uk: "Вулвергемптон",      colors: ["#FDB913", "#231F20"]}
+  Leicester:          {code: LEI, name_uk: "Лестер Сіті",        colors: ["#003090", "#FDBE11"]}
+  Southampton:        {code: SOU, name_uk: "Саутгемптон",        colors: ["#D71920", "#FFFFFF"]}
+  Luton:              {code: LUT, name_uk: "Лутон Таун",         colors: ["#F78F1E", "#002D62"]}
+  Sheffield United:   {code: SHU, name_uk: "Шеффілд Юнайтед",    colors: ["#EE2737", "#FFFFFF"]}
+
+  # --- Earlier Premier League seasons in the data (2012/13 onwards) ---
+  Cardiff:            {code: CAR, name_uk: "Кардіфф Сіті",       colors: ["#0070B5", "#FFFFFF"]}
+  Huddersfield:       {code: HUD, name_uk: "Гаддерсфілд Таун",   colors: ["#0E63AD", "#FFFFFF"]}
+  Middlesbrough:      {code: MID, name_uk: "Мідлсбро",           colors: ["#E11B22", "#FFFFFF"]}
+  Norwich:            {code: NOR, name_uk: "Норвіч Сіті",        colors: ["#FFF200", "#00A650"]}
+  QPR:                {code: QPR, name_uk: "Квінз Парк Рейнджерс", colors: ["#1D5BA4", "#FFFFFF"]}
+  Reading:            {code: REA, name_uk: "Редінг",             colors: ["#004494", "#FFFFFF"]}
+  Stoke:              {code: STK, name_uk: "Сток Сіті",          colors: ["#E03A3E", "#FFFFFF"]}
+  Swansea:            {code: SWA, name_uk: "Свонсі Сіті",        colors: ["#FFFFFF", "#121212"]}
+  Watford:            {code: WAT, name_uk: "Вотфорд",            colors: ["#FBEE23", "#ED2127"]}
+  West Brom:          {code: WBA, name_uk: "Вест Бромвіч Альбіон", colors: ["#122F67", "#FFFFFF"]}
+  Wigan:              {code: WIG, name_uk: "Віган Атлетік",      colors: ["#1D59AF", "#FFFFFF"]}
