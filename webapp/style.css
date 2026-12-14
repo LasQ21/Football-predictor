@@ -402,3 +402,21 @@ main {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Other markets (match detail) */
+.markets { padding-top: 2px; padding-bottom: 6px; }
+.mk-group { padding: 8px 0 6px; border-bottom: 1px solid var(--separator); }
+.mk-group:last-child { border-bottom: 0; }
+.mk-group h3 { margin: 2px 0 6px; font-size: 13px; font-weight: 650; color: var(--hint); text-transform: none; }
+.mk-row { display: grid; grid-template-columns: minmax(88px, 1.3fr) 1fr 44px 44px; align-items: center; gap: 8px; padding: 4px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.mk-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-bar { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.mk-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); opacity: .75; }
+.mk-p { text-align: right; font-weight: 650; }
+.mk-o { text-align: right; color: var(--hint); font-size: 13px; }
+.mk-mkt { margin: -1px 0 4px; font-size: 12px; color: var(--hint); }
+
+/* Cup section (Champions League) on the Matches tab */
+.cup { margin-top: 26px; }
+.cup-title { margin: 0 2px 4px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.cup-note { margin: 0 2px 4px; font-size: 13px; color: var(--hint); line-height: 1.45; }

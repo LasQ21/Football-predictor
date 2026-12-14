@@ -246,6 +246,35 @@ def teams_for(names: Iterable[str], merged: Mapping[str, Mapping[str, Any]]) -> 
     return {n: team_entry(n, merged) for n in names}
 
 
+def _plain(name: str) -> str:
+    """ "Arsenal FC" / "AFC Bournemouth" -> "arsenal" / "bournemouth", for matching names
+    between sources."""
+    words = [w for w in re.sub(r"[^\w ]", " ", name.lower()).split() if w not in {"fc", "afc"}]
+    return " ".join(words)
+
+
+def cup_teams(
+    espn: Mapping[str, Mapping[str, Any]], merged: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any]:
+    """state.json `teams` entries for cup clubs (keyed by their ESPN names). A club we
+    already know from the league files (same name, or the football-data.org name of
+    teams_api.yaml without "FC") gets its Ukrainian name and colours from there; any other
+    club keeps the ESPN display data (`cups.cup_team_entry`)."""
+    known = {}
+    for csv_name, rec in merged.items():
+        known.setdefault(_plain(csv_name), csv_name)
+        api_name = (rec.get("api") or {}).get("api_name")
+        if api_name:
+            known.setdefault(_plain(str(api_name)), csv_name)
+    out = {}
+    for name, entry in espn.items():
+        csv_name = known.get(_plain(name))
+        out[name] = team_entry(csv_name, merged) if csv_name else dict(entry)
+        if csv_name and "crest_url" not in out[name] and entry.get("crest_url"):
+            out[name]["crest_url"] = entry["crest_url"]
+    return out
+
+
 # --- model on upcoming fixtures -----------------------------------------------------------
 
 

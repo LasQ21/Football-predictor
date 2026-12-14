@@ -356,6 +356,19 @@ function upcoming() {
   return (state.data.upcoming || []).filter((m) => m && m.match_id && m.home && m.away)
     .slice().sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
 }
+// Cup matches (state.cups): forecasts only, no odds, picks or bets. Tagged with their cup.
+function cupMatches() {
+  const out = [];
+  for (const c of state.data.cups || []) {
+    if (!c || !Array.isArray(c.upcoming)) continue;
+    for (const m of c.upcoming) if (m && m.match_id && m.home && m.away) out.push(Object.assign({ cup: c }, m));
+  }
+  return out.sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+}
+function findMatch(id) {
+  return upcoming().find((x) => x.match_id === id) || cupMatches().find((x) => x.match_id === id);
+}
+
 function pickOf(m) {
   return m.pick && OUT[m.pick.outcome] && isNum(m.pick.odds) ? m.pick : null;
 }
@@ -392,12 +405,7 @@ function matchCard(m) {
   </button>`;
 }
 
-function renderMatches() {
-  const list = upcoming();
-  if (!list.length) {
-    $("#view-matches").innerHTML = `<div class="day">Найближчі матчі</div><div class="empty">Найближчих матчів поки немає. Вони з'являться після наступного оновлення даних.</div>`;
-    return;
-  }
+function dayGroups(list) {
   let html = "", last = "";
   for (const m of list) {
     const ko = Date.parse(m.kickoff);
@@ -405,14 +413,33 @@ function renderMatches() {
     if (key !== last) { html += `<h2 class="day">${isFinite(ko) ? esc(kyivDayTitle(ko)) : "Дата невідома"}</h2>`; last = key; }
     html += matchCard(m);
   }
-  const picks = list.filter(pickOf).length;
-  const lead = `<p class="hsum"><span>Матчів: <b>${list.length}</b></span><span>Ставок з перевагою: <b>${picks}</b></span></p>`;
-  $("#view-matches").innerHTML = lead + html;
+  return html;
+}
+
+function renderMatches() {
+  const list = upcoming();
+  const cups = cupMatches();
+  let html = "";
+  if (!list.length) {
+    html = `<div class="day">Найближчі матчі</div><div class="empty">Найближчих матчів поки немає. Вони з'являться після наступного оновлення даних.</div>`;
+  } else {
+    const picks = list.filter(pickOf).length;
+    html = `<p class="hsum"><span>Матчів: <b>${list.length}</b></span><span>Ставок з перевагою: <b>${picks}</b></span></p>` + dayGroups(list);
+  }
+  for (const c of state.data.cups || []) {
+    const ms = cups.filter((m) => m.cup === c);
+    if (!ms.length) continue;
+    const stage = ms[0].stage ? ` · ${esc(ms[0].stage)}` : "";
+    html += `<section class="cup"><h2 class="cup-title">${esc(c.name || c.code)}${stage}</h2>
+      <p class="cup-note">Лише прогноз моделі: коефіцієнтів на ці матчі в безкоштовних джерелах немає, тож ставок-підказок тут немає.</p>
+      ${dayGroups(ms)}</section>`;
+  }
+  $("#view-matches").innerHTML = html;
 }
 
 // ---- match detail --------------------------------------------------------------------------
 function renderDetail() {
-  const m = upcoming().find((x) => x.match_id === state.detail);
+  const m = findMatch(state.detail);
   const el = $("#detail");
   const back = IN_TG ? "" : `<button class="back" data-action="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Матчі</button>`;
   if (!m) { el.innerHTML = back + `<div class="empty">Цього матчу вже немає в даних.</div>`; return; }
@@ -440,13 +467,17 @@ function renderDetail() {
       <div class="face-when">${isFinite(ko) ? `${esc(kyivDayTitle(ko))}, ${kyivTime(ko)} за Києвом` : ""}</div>
     </div>
 
-    <section class="block"><h2>Модель проти ринку</h2>
+    ${m.cup ? `<section class="block"><h2>Прогноз моделі</h2>
+      <p class="lead">${esc(m.cup.name || "")}${m.stage ? `, ${esc(m.stage)}` : ""}. Модель навчена на всіх матчах єврокубків за останні роки; коефіцієнтів на ці матчі немає.${(m.new_in_europe || []).length ? " Одна з команд майже не грала в єврокубках, тож для неї модель бере середній рівень." : ""}</p>
+      <div class="card">${cmp}</div></section>` : `<section class="block"><h2>Модель проти ринку</h2>
       <p class="lead">Товста смуга — наша модель, тонка — ринок: ймовірності з коефіцієнтів букмекерів без їхньої маржі.</p>
-      <div class="card">${cmp}</div></section>
+      <div class="card">${cmp}</div></section>`}
 
     ${scoresBlock(m)}
 
-    <section class="block"><h2>Мій коефіцієнт</h2>
+    ${marketsBlock(m)}
+
+    ${m.cup ? "" : `<section class="block"><h2>Мій коефіцієнт</h2>
       <p class="lead">Введіть коефіцієнти зі своєї букмекерської контори. Порожнє поле рахується за середнім коефіцієнтом ринку.</p>
       <div class="card" id="calc">
         ${["h", "d", "a"].map((o) => `<label class="odds-row"><span class="o">${OUT[o]}</span>
@@ -457,8 +488,45 @@ function renderDetail() {
       </div>
       <div id="verdict"></div>
       <div id="decision"></div>
-    </section>`;
-  updateCalc();
+    </section>`}`;
+  if (!m.cup) updateCalc();
+}
+
+// Every market the score matrix prices (state.json upcoming[].markets). "Fair odds" = the price
+// with no margin at the model's probability; on a handicap a push returns the stake.
+function fair(p, push = 0) { return isNum(p) && p > 0.001 ? odds((1 - push) / p) : "—"; }
+function marketsBlock(m) {
+  const mk = m.markets;
+  if (!mk || !mk.totals) return "";
+  const th = team(m.home), ta = team(m.away);
+  const row = (label, p, extra = "", push = 0) => isNum(p) ? `<div class="mk-row">
+      <span class="mk-l">${label}</span>
+      <span class="mk-bar"><i style="width:${Math.round(p * 100)}%"></i></span>
+      <b class="mk-p">${pct(p, 0, false)}</b><span class="mk-o">${fair(p, push)}</span></div>${extra}` : "";
+  const mt = m.market_totals;
+  const totals = ["1.5", "2.5", "3.5"].filter((l) => mk.totals[l]).map((l) => {
+    const t = mk.totals[l];
+    const note = l === "2.5" && mt && isNum(mt.over)
+      ? `<div class="mk-mkt">ринок: більше ${pct(mt.over, 0, false)} (коеф. ${odds(mt.odds_over)}), менше ${pct(mt.under, 0, false)} (коеф. ${odds(mt.odds_under)})</div>` : "";
+    return row(`Більше ${num(Number(l), 1)}`, t.over) + row(`Менше ${num(Number(l), 1)}`, t.under, note);
+  }).join("");
+  const dc = mk.double_chance || {}, bt = mk.btts || {};
+  const hcLabel = (l) => l === 0 ? "Фора 0" : `Фора ${l > 0 ? "+" : "−"}${num(Math.abs(l), 1)}`;
+  const hc = (mk.handicap || []).filter((h) => [-1.5, -1, -0.5, 0, 0.5, 1, 1.5].includes(h.line))
+    .map((h) => row(`${hcLabel(h.line)}`, h.win, h.push > 0.0005 ? `<div class="mk-mkt">повернення ставки: ${pct(h.push, 0, false)}</div>` : "", h.push)).join("");
+  const tt = mk.team_totals || {};
+  const team1 = ["0.5", "1.5"].map((l) => row(`${esc(th.code)} більше ${num(Number(l), 1)}`, (tt.home || {})[l])).join("");
+  const team2 = ["0.5", "1.5"].map((l) => row(`${esc(ta.code)} більше ${num(Number(l), 1)}`, (tt.away || {})[l])).join("");
+  const group = (title, body) => body ? `<div class="mk-group"><h3>${title}</h3>${body}</div>` : "";
+  return `<section class="block"><h2>Інші ринки</h2>
+    <p class="lead">Ймовірності з тієї ж моделі рахунків. Праворуч — справедливий коефіцієнт без маржі: ставка має сенс лише тоді, коли у букмекера помітно вищий. У бектесті модель не обігрувала ринок і тут, тож це прогноз, а не порада ставити.</p>
+    <div class="card markets">
+      ${group("Тотал голів", totals)}
+      ${group("Обидві заб'ють", row("Так", bt.yes) + row("Ні", bt.no))}
+      ${group("Подвійний шанс", row("1X", dc["1x"]) + row("12", dc["12"]) + row("X2", dc["x2"]))}
+      ${group(`Азійська фора на ${esc(th.name)}`, hc)}
+      ${group("Індивідуальні тотали", team1 + team2)}
+    </div></section>`;
 }
 
 function scoresBlock(m) {
@@ -501,7 +569,7 @@ function parseOdds(s) {
 // Live recompute on every keystroke: only the result nodes change, so the input keeps focus.
 function updateCalc() {
   const m = upcoming().find((x) => x.match_id === state.detail);
-  if (!m) return;
+  if (!m || !$("#calc")) return;
   const pm = m.p_model || {}, mo = m.market_odds || {};
   const c = cfg(), bank = stakeBankroll();
   const rows = {};
