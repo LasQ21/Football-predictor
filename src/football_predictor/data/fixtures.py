@@ -18,6 +18,7 @@ Output of `load_fixtures` / `parse_fixtures` (one row per fixture, sorted by kic
 | `kickoff` | datetime64[ns, UTC] | kick-off instant |
 | `home`, `away` | str | CSV team names |
 | `odds_{src}_{o}` | float | pre-match odds, as in the Match frame (no closing odds) |
+| `odds_avg_over25`, `odds_avg_under25` | float | market-average odds on over / under 2.5 goals |
 """
 
 from __future__ import annotations
@@ -56,7 +57,16 @@ except ZoneInfoNotFoundError:  # tz databases older than 2022b only know the old
 
 DEFAULT_UK_TIME = "15:00"  # the traditional Saturday kick-off, used when Time is blank
 
-FIXTURE_COLUMNS = ["match_id", "league", "season", "date", "kickoff", "home", "away", *ODDS_COLUMNS]
+# Over/under 2.5 goals, market average (older files: Betbrain average). NaN when absent.
+TOTALS_COLUMNS = ["odds_avg_over25", "odds_avg_under25"]
+_TOTALS_RAW = {
+    "odds_avg_over25": ("Avg>2.5", "BbAv>2.5"),
+    "odds_avg_under25": ("Avg<2.5", "BbAv<2.5"),
+}
+FIXTURE_COLUMNS = [
+    "match_id", "league", "season", "date", "kickoff", "home", "away", *ODDS_COLUMNS,
+    *TOTALS_COLUMNS,
+]  # fmt: skip
 
 
 def fixtures_path(data_dir: Path) -> Path:
@@ -179,6 +189,8 @@ def parse_fixtures(
     for src in ODDS_SOURCES:
         for o in OUTCOMES:
             df[f"odds_{src}_{o}"] = _odds(raw, (p + o.upper() for p in _PRE_MATCH[src]))
+    for col, names in _TOTALS_RAW.items():
+        df[col] = _odds(raw, names)
 
     bad = df["date"].isna() | (df["home"] == "") | (df["away"] == "")
     if bad.any():
@@ -277,7 +289,7 @@ def synthetic_fixtures(
         date = saturday + pd.Timedelta(days=day + 7 * (i // len(_DEMO_SLOTS)))
         p = dc.predict(pd.DataFrame({"home": [home], "away": [away]})).iloc[0].to_numpy(float)
         row: dict = {"league": league, "date": date, "home": home, "away": away}
-        row |= dict.fromkeys(ODDS_COLUMNS, np.nan)
+        row |= dict.fromkeys(ODDS_COLUMNS + TOTALS_COLUMNS, np.nan)
         books = {}
         for name, (noise, margin) in _DEMO_BOOKS.items():
             q = np.exp(np.log(p) + rng.normal(0, noise, 3))
