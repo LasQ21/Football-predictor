@@ -328,6 +328,38 @@ def _iso_week(date: pd.Timestamp) -> tuple[int, int]:
     return (iso[0], iso[1])
 
 
+def _season(match_id: str) -> str:
+    return match_id.split("-")[1]
+
+
+def paper_paused_seasons(ledger: Ledger, drawdown_kill: float) -> set[str] | None:
+    """Seasons the paper drawdown pause covers, or None if betting is on.
+
+    Same rule as the backtest (`run_backtest`): when the end-of-day bankroll is
+    `drawdown_kill` below the kill-line peak, betting stops for every season seen so far; the
+    first bets of a newer season reset the kill-line peak to the bankroll at that moment, so
+    a new season gets a fresh line instead of staying paused forever."""
+    if not drawdown_kill:
+        return None
+    bankroll = peak = float(ledger.initial_bankroll)
+    paused: set[str] | None = None
+    seen: set[str] = set()
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for b in ledger.settled:
+        by_day.setdefault(kyiv_date(b["kickoff"]), []).append(b)
+    for day in sorted(by_day):
+        bets = by_day[day]
+        seasons = {_season(b["match_id"]) for b in bets}
+        if paused is not None and seasons - paused:
+            peak, paused = bankroll, None  # new season after a pause: fresh line
+        seen |= seasons
+        bankroll = float(bets[-1]["bankroll_after"])
+        peak = max(peak, bankroll)
+        if paused is None and bankroll <= peak * (1.0 - drawdown_kill):
+            paused = set(seen)
+    return paused
+
+
 def select_picks(
     rows: pd.DataFrame, probs: pd.DataFrame, ledger: Ledger, settings: Settings
 ) -> dict[str, dict[str, Any]]:
@@ -335,7 +367,7 @@ def select_picks(
     bankroll: one outcome per match (`pick_bet`), stake `kelly_stake` on the ledger's settled
     bankroll, largest edge first, at most `max_bets_per_round` per ISO week (bets already in
     the ledger count), never more in play than the cash not already staked on pending bets,
-    and no new bets while the bankroll is `drawdown_kill` below its peak.
+    and no new bets in a season paused by the drawdown rule (`paper_paused_seasons`).
 
     Matches already in the ledger keep their recorded pick (odds and stake do not drift)."""
     cfg = settings.betting
@@ -351,9 +383,9 @@ def select_picks(
             }
 
     bankroll = ledger.current_bankroll
-    if cfg.drawdown_kill and bankroll <= ledger.peak * (1.0 - cfg.drawdown_kill):
-        log.warning("paper_paused_drawdown", bankroll=bankroll, peak=ledger.peak)
-        return out
+    paused = paper_paused_seasons(ledger, cfg.drawdown_kill)
+    if paused is not None:
+        log.warning("paper_paused_drawdown", bankroll=bankroll, seasons=sorted(paused))
     cash = bankroll - sum(float(b["stake"]) for b in ledger.pending)
     weeks = Counter(
         _iso_week(pd.Timestamp(b["match_id"].split("-")[2]))
@@ -364,6 +396,8 @@ def select_picks(
     cands = []
     for idx, r in rows.iterrows():
         if r["match_id"] in out or ledger.get(r["match_id"]) is not None or idx not in probs.index:
+            continue
+        if paused is not None and _season(r["match_id"]) in paused:
             continue
         odds_row = {o: r[f"odds_{cfg.bet_odds}_{o}"] for o in OUTCOMES}
         pick = pick_bet(probs.loc[idx], odds_row, cfg)

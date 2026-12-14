@@ -66,9 +66,10 @@ http://127.0.0.1:8000.
 Коротко (детально — `webapp/DEPLOY.md`):
 
 1. `uv run scripts/webapp_keys.py` → `WEBAPP_SIGNING_KEY` у `.env` і `AGENT_PUBLIC_KEY` для Vercel.
-2. Новий проєкт на Vercel з Root Directory `webapp`, під'єднати приватний Blob store.
-3. Змінні на Vercel: `TG_BOT`, `TG_CHAT_ID`, `AGENT_PUBLIC_KEY` (`BLOB_READ_WRITE_TOKEN` —
-   автоматично від Blob).
+2. Новий проєкт на Vercel з Root Directory `webapp`, під'єднати Upstash Redis store
+   (Storage → Connect Project).
+3. Змінні на Vercel: `TG_BOT`, `TG_CHAT_ID`, `AGENT_PUBLIC_KEY` (`KV_REST_API_URL` і
+   `KV_REST_API_TOKEN` — автоматично від Redis).
 4. Адресу проєкту — у `.env` як `WEBAPP_URL`, перезапустити бота (`deploy/install_bot.sh`).
 
 Позначки «Поставив»/«Пропустив» із застосунку потрапляють у журнал на Mac як ваші реальні

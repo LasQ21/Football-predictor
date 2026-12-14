@@ -409,6 +409,7 @@ def test_no_new_picks_when_paused_or_out_of_cash(fixtures, settings, tmp_path):
     ]  # fmt: skip
     led._rechain()
     assert select_picks(rows, probs, led, settings) == {}
+    assert export.paper_paused_seasons(led, 0.30) == {"2627"}
 
     # Cash: pending stakes already use the whole bankroll.
     led = Ledger(tmp_path / "b.json", 1000.0)
@@ -418,6 +419,38 @@ def test_no_new_picks_when_paused_or_out_of_cash(fixtures, settings, tmp_path):
          "league": "E0"},
     ]  # fmt: skip
     assert select_picks(rows, probs, led, settings) == {}
+
+
+def test_drawdown_pause_lifts_in_a_new_season(fixtures, settings, tmp_path):
+    rows, probs = _value_rows(fixtures)
+    season = rows["match_id"].iloc[0].split("-")[1]
+    old = f"{int(season[:2]) - 1:02d}{int(season[2:]) - 1:02d}"
+    led = Ledger(tmp_path / "p.json", 1000.0)
+    led.bets = [
+        {"match_id": f"E0-{old}-20260501-A-B", "kickoff": "2026-05-01T15:00:00Z", "home": "A",
+         "away": "B", "outcome": "h", "odds": 2.0, "stake": 350.0, "status": "lost",
+         "pnl": -350.0, "league": "E0"},
+    ]  # fmt: skip
+    led._rechain()
+    # Paused for the old season only: the upcoming (newer) season gets picks again.
+    assert export.paper_paused_seasons(led, 0.30) == {old}
+    assert select_picks(rows, probs, led, settings)
+    # Once the new season has settled bets, its kill line starts from 650, not 1000.
+    led.bets.append(
+        {"match_id": f"E0-{season}-20260901-C-D", "kickoff": "2026-09-01T15:00:00Z",
+         "home": "C", "away": "D", "outcome": "h", "odds": 2.0, "stake": 10.0,
+         "status": "won", "pnl": 10.0, "league": "E0"},
+    )  # fmt: skip
+    led._rechain()
+    assert export.paper_paused_seasons(led, 0.30) is None
+    # ...and a 30% fall from that fresh line pauses the new season too.
+    led.bets.append(
+        {"match_id": f"E0-{season}-20260908-E-F", "kickoff": "2026-09-08T15:00:00Z",
+         "home": "E", "away": "F", "outcome": "h", "odds": 2.0, "stake": 200.0,
+         "status": "lost", "pnl": -200.0, "league": "E0"},
+    )  # fmt: skip
+    led._rechain()
+    assert export.paper_paused_seasons(led, 0.30) == {old, season}
 
 
 def test_recorded_pick_is_shown_unchanged(fixtures, settings, tmp_path):

@@ -3,8 +3,8 @@
 //   {"cmd": "refresh"}
 // The Mac picks it up within ~1 minute (if awake) and pushes the new state back.
 import { randomUUID } from "node:crypto";
-import { COMMANDS, guard, json, readJson, userFrom, writeJson } from "./_lib.js";
-import { CommandError, MAX_BODY_BYTES, enqueue, validateCommand } from "./_commands.js";
+import { guard, json, pushCommand, userFrom } from "./_lib.js";
+import { CommandError, MAX_BODY_BYTES, validateCommand } from "./_commands.js";
 
 export function POST(request) {
   return guard(async () => {
@@ -16,8 +16,7 @@ export function POST(request) {
     const cmd = validateCommand(body);
     const now = Math.floor(Date.now() / 1000);
     const command = { id: randomUUID(), ts: now, by: user.id, ...cmd };
-    const queue = await readJson(COMMANDS, { fresh: true });
-    await writeJson(COMMANDS, enqueue(queue, command, now));
+    await pushCommand(command, now);
     return json({ ok: true, queued: command }, 202);
   });
 }

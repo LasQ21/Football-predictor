@@ -2,7 +2,7 @@
 import { get, put } from "@vercel/blob";
 import { getCache } from "@vercel/functions";
 import { AuthError, checkAgent, telegramUser } from "./_auth.js";
-import { CommandError } from "./_commands.js";
+import { CommandError, MAX_QUEUE, enqueue } from "./_commands.js";
 
 export const STATE = "state/state.json";
 export const COMMANDS = "state/commands.json";
@@ -73,6 +73,19 @@ async function kvCall(cfg, command) {
   return out.result;
 }
 
+/** Several commands in one MULTI/EXEC (Upstash REST /multi-exec): all or nothing. */
+async function kvTransaction(cfg, commands) {
+  const res = await fetch(`${cfg.url}/multi-exec`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(commands),
+  });
+  const out = await res.json().catch(() => ({}));
+  const failed = !res.ok || !Array.isArray(out) ? out : out.find((r) => r && r.error);
+  if (failed) throw new Error(`redis multi-exec: ${(failed && failed.error) || res.status}`);
+  return out.map((r) => r.result);
+}
+
 /** A stored JSON value, or null. For Blob, `fresh` bypasses the CDN cache (read-modify-write);
  *  cached reads cost no Blob operations and see an overwrite within ~60 s. */
 export async function readJson(pathname, { fresh = false } = {}) {
@@ -94,6 +107,41 @@ export function writeJson(pathname, value) {
     access: "private", allowOverwrite: true, addRandomSuffix: false,
     contentType: "application/json", cacheControlMaxAge: 86400,
   });
+}
+
+// The command queue. On Redis it is a list: each command is one RPUSH, so two taps in a row can
+// never overwrite each other. Expired commands are filtered on read; LTRIM and EXPIRE keep the
+// list bounded even if the Mac never polls. On Blob it is one JSON file (read-modify-write).
+const KV_QUEUE = KV_PREFIX + "queue/commands";
+const QUEUE_KEEP = MAX_QUEUE * 2;
+const QUEUE_EXPIRE_S = 13 * 3600; // longer than the longest command TTL (mark: 12 h)
+
+/** The queue as {commands: [...]}, oldest first (null if there is none). */
+export async function readQueue({ fresh = false } = {}) {
+  const cfg = kv();
+  if (!cfg) return readJson(COMMANDS, { fresh });
+  const items = await kvCall(cfg, ["LRANGE", KV_QUEUE, "0", "-1"]);
+  const commands = [];
+  for (const raw of items || []) {
+    try { commands.push(JSON.parse(raw)); } catch { /* skip a corrupt entry */ }
+  }
+  return { commands };
+}
+
+/** Append one command; throws CommandError 429 when the Mac has fallen far behind. */
+export async function pushCommand(command, now) {
+  const cfg = kv();
+  if (!cfg) {
+    const queue = await readJson(COMMANDS, { fresh: true });
+    return writeJson(COMMANDS, enqueue(queue, command, now));
+  }
+  // The size check is advisory (a race can add a few more); LTRIM is the hard bound.
+  enqueue(await readQueue(), command, now);
+  await kvTransaction(cfg, [
+    ["RPUSH", KV_QUEUE, JSON.stringify(command)],
+    ["LTRIM", KV_QUEUE, String(-QUEUE_KEEP), "-1"],
+    ["EXPIRE", KV_QUEUE, String(QUEUE_EXPIRE_S)],
+  ]);
 }
 
 export async function guard(fn) {

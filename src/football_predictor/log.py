@@ -1,13 +1,20 @@
-"""Structured logging: human-readable to console, JSON lines to logs/football_predictor.jsonl."""
+"""Structured logging: human-readable to console, JSON lines to logs/football_predictor.jsonl.
+
+The JSON log rotates (5 MB x 3 files). Under launchd stderr is a file (logs/bot.err.log) that
+nothing rotates, so there the console only gets warnings and errors; the JSON log has it all."""
 
 from __future__ import annotations
 
 import logging
+import logging.handlers
 import re
 import sys
 from pathlib import Path
 
 import structlog
+
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_BACKUPS = 3
 
 # Telegram puts the bot token in the URL path (api.telegram.org/bot<id>:<secret>/...).
 _BOT_TOKEN = re.compile(r"bot\d+:[\w-]+")
@@ -31,7 +38,14 @@ def setup_logging(log_dir: Path, level: int = logging.INFO) -> None:
     console.setFormatter(
         structlog.stdlib.ProcessorFormatter(processor=structlog.dev.ConsoleRenderer())
     )
-    jsonfile = logging.FileHandler(log_dir / "football_predictor.jsonl")
+    if not sys.stderr.isatty():
+        console.setLevel(max(level, logging.WARNING))
+    jsonfile = logging.handlers.RotatingFileHandler(
+        log_dir / "football_predictor.jsonl",
+        maxBytes=LOG_MAX_BYTES,
+        backupCount=LOG_BACKUPS,
+        encoding="utf-8",
+    )
     jsonfile.setFormatter(
         structlog.stdlib.ProcessorFormatter(processor=structlog.processors.JSONRenderer())
     )

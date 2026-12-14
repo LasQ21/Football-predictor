@@ -179,8 +179,8 @@ def test_bankroll_below_min_stake_is_reported_not_silent(edged_league):
     cfg = BettingConfig(initial_bankroll=300)  # 3% of 300 = 9 < min_stake 10: nothing fits
     s = run_backtest(matches, truth, cfg).summary
     assert s["n_bets"] == 0
-    # skipped picks do not use up the weekly cap, so there are at least as many as flat picks
-    assert s["min_stake_skipped"] >= s["flat"]["n_bets"] > 0
+    # the weekly cap applies to skipped picks too: exactly the picks a flat stake would take
+    assert s["min_stake_skipped"] == s["flat"]["n_bets"] > 0
     first = run_backtest(matches, truth, CFG).flat_bets["date"].min()
     assert s["min_stake_since"] == f"{first:%Y-%m-%d}"
     assert s["min_stake_seasons"] == list(dict.fromkeys(matches["season"]))

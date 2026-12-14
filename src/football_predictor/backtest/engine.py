@@ -216,6 +216,7 @@ def run_backtest(matches: pd.DataFrame, probs: pd.DataFrame, cfg: BettingConfig)
     equity: dict[pd.Timestamp, float] = {}
 
     starved: list[tuple[pd.Timestamp, str]] = []  # picks skipped: max stake < min_stake
+    starved_week: dict[tuple[int, int], int] = {}  # of those, per ISO week (weekly cap applies)
 
     for date, day in rows.groupby("date", sort=True):
         week = _week(date)
@@ -246,7 +247,10 @@ def run_backtest(matches: pd.DataFrame, probs: pd.DataFrame, cfg: BettingConfig)
                         bankroll=round(start_bankroll, 2),
                         min_stake=cfg.min_stake,
                     )
-                starved.append((date, r["season"]))
+                # Count only picks the weekly cap would have let through.
+                if week_count.get(week, 0) + starved_week.get(week, 0) < cfg.max_bets_per_round:
+                    starved.append((date, r["season"]))
+                    starved_week[week] = starved_week.get(week, 0) + 1
                 continue
             stake = float(min(kelly, math.floor(cash)))  # cannot stake money already on the table
             if stake <= 0 or stake < cfg.min_stake:
