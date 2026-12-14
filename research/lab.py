@@ -613,7 +613,25 @@ def exp_strats(q):
     return out
 
 
-EXPERIMENTS = {"probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
+def exp_get(q):
+    """Fetch a few candidate source URLs; report status, size and a short head."""
+    c = httpx.Client(timeout=float(q.get("timeout", 25)), follow_redirects=True,
+                     headers={"User-Agent": "Mozilla/5.0 (football-predictor research)"})
+    out = {}
+    for i, url in enumerate(q.get("urls", "").split("|")):
+        if not url:
+            continue
+        try:
+            r = c.get(url)
+            out[url] = {"status": r.status_code, "len": len(r.text),
+                        "ctype": r.headers.get("content-type"),
+                        "head": r.text[: int(q.get("head", 600))]}
+        except Exception as exc:  # noqa: BLE001
+            out[url] = {"error": type(exc).__name__, "msg": str(exc)[:200]}
+    return out
+
+
+EXPERIMENTS = {"get": exp_get, "probe": exp_probe, "sources": exp_sources, "diag": exp_diag,
                "strats": exp_strats}
 
 
