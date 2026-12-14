@@ -32,6 +32,7 @@ General rules:
 | `gate` | object | no | result of `backtest.gate.check_gate` |
 | `teams` | object | yes | team name → display data; must cover every team referenced below |
 | `upcoming` | array | yes | upcoming matches (can be empty) |
+| `cups` | array | no | European cup forecasts (model only, no odds), see "`cups[]`" |
 | `bets` | array | yes | settled paper bets (can be empty) |
 | `model` | object | no | out-of-sample model quality |
 | `my_bets` | object | no | the user's real decisions sent from the app ("Поставив"/"Пропустив"), see below |
@@ -150,7 +151,50 @@ renders (grey badge, first three letters, CSV name).
 | `market_odds` | no | the odds the stake was sized on (`betting.bet_odds`, e.g. market average); shown as the placeholder in "Мій коефіцієнт" and used when the user types nothing |
 | `exp_goals` | no | Dixon–Coles expected goals, home and away |
 | `score_grid` | no | `score_grid[i][j]` = P(home scores i, away scores j), i, j = 0…5 (exact scores; the rest of the mass is 6+ goals and is simply not shown). The app shows the grid and the top 5 cells |
+| `markets` | no | other markets from the same Dixon–Coles score matrix, see below |
+| `market_totals` | no | over/under 2.5 from the CSV average odds: `{ "line": 2.5, "over", "under" }` (de-vigged probabilities) and `odds_over`, `odds_under`; only when both prices exist |
 | `pick` | no | `null` or the exporter's value bet (`staking.pick_bet` + `kelly_stake`): `outcome`, `odds`, `edge` (fraction), `stake` (UAH). Shown as the "Ставка: …" slip |
+
+### `upcoming[].markets`
+
+Built by `model/markets.py` from the full score matrix (up to 10 goals), so every number is the
+same model as `p_model`. Probabilities, 4 decimals.
+
+| key | shape |
+|---|---|
+| `totals` | `{ "0.5": {"over", "under"}, "1.5": …, "2.5": …, "3.5": …, "4.5": … }` (total goals) |
+| `btts` | `{ "yes", "no" }` (both teams score) |
+| `double_chance` | `{ "1x", "12", "x2" }` |
+| `handicap` | list of `{ "line", "win", "push", "lose" }` for the home side, lines −2.5 … +2.5 (Asian handicap; `push` = stake back on whole lines). Fair odds = `(1 − push) / win` |
+| `team_totals` | `{ "home": {"0.5", "1.5", "2.5"}, "away": … }` = P(team scores over the line) |
+| `clean_sheet` | `{ "home", "away" }` = P(that team concedes nothing) |
+| `margin` | `{ "home_2plus", "home_1", "draw", "away_1", "away_2plus" }` |
+
+The app shows these under "Інші ринки" as probabilities and fair odds. No staking is done on
+them: the research in `HANDOFF.md` found no edge on totals or handicaps either.
+
+## `cups[]` (optional)
+
+```json
+{
+  "code": "UCL", "name": "Ліга чемпіонів", "season": "2627",
+  "upcoming": [
+    { "match_id": "UCL-2627-20261209-Arsenal-Club Brugge", "kickoff": "2026-12-09T20:00:00Z",
+      "home": "Arsenal", "away": "Club Brugge", "stage": "Загальний етап",
+      "p_model": {"h": 0.71, "d": 0.17, "a": 0.12}, "exp_goals": {"home": 2.3, "away": 0.8},
+      "score_grid": [["6 x 6"]], "markets": {"…": "as above"}, "new_in_europe": [] }
+  ]
+}
+```
+
+Only the next round (first future kickoff + 4 days). Results come from ESPN's public
+scoreboard (`data/espn.py`, cached in `data/espn/UCL/{season}.csv`); the model is a
+Dixon–Coles fit on all UEFA club competitions, half-life 730 days, no promoted-team prior
+(`cups.py`). There are no free odds for these matches, so there is no `p_market`, `pick` or
+calculator. `new_in_europe` lists the sides (`"home"`, `"away"`) with fewer than 3 weighted
+European matches: their strength is close to the average and the forecast is rough. Cup clubs
+are added to `teams` (league display data wins when the club is already there, else ESPN's
+abbreviation, colours and crest).
 
 ## `bets[]` (settled paper bets)
 

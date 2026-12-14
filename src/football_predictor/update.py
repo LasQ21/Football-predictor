@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from football_predictor.config import Settings
+from football_predictor.cups import cups_block
+from football_predictor.data.espn import download_cups
 from football_predictor.data.fixtures import (
     download_fixtures,
     load_fixtures,
@@ -20,7 +22,7 @@ from football_predictor.data.fixtures import (
     synthetic_fixtures,
 )
 from football_predictor.data.football_data import download, load_matches
-from football_predictor.export import STATE_PATH, build_state, load_teams, write_state
+from football_predictor.export import STATE_PATH, build_state, cup_teams, load_teams, write_state
 from football_predictor.log import get_logger
 from football_predictor.paper import SETTLED, Ledger
 
@@ -40,6 +42,32 @@ class UpdateResult:
     settled: list[dict[str, Any]] = field(default_factory=list)  # paper bets settled now
     settled_mine: list[dict[str, Any]] = field(default_factory=list)  # user's bets settled now
     warnings: list[str] = field(default_factory=list)
+
+
+def add_cups(
+    state: dict[str, Any],
+    settings: Settings,
+    now: datetime,
+    teams: dict[str, dict[str, Any]],
+    *,
+    download: bool = True,
+) -> None:
+    """Adds the Champions League forecasts (`state["cups"]`) and their clubs to `state`.
+
+    Best effort: ESPN being down, or anything else going wrong here, never stops the league
+    update; the cups block is simply missing (or built from the cached seasons)."""
+    try:
+        if download:
+            download_cups(Path(settings.paths.data), now)
+        cups, espn_teams = cups_block(Path(settings.paths.data), now)
+    except Exception as exc:  # noqa: BLE001 - a side feature must not break the update
+        log.warning("cups_failed", error=type(exc).__name__, detail=str(exc)[:200])
+        return
+    if not cups:
+        return
+    state["cups"] = cups
+    for name, entry in cup_teams(espn_teams, teams).items():
+        state["teams"].setdefault(name, entry)
 
 
 def run_update(
@@ -85,9 +113,12 @@ def run_update(
         b for b in ledger.my_bets if b["match_id"] in my_pending and b["status"] in SETTLED
     ]
 
+    teams = load_teams()
     state = build_state(
-        settings, matches, fixtures, load_teams(), ledger=ledger, now=now, league_name=league_name
+        settings, matches, fixtures, teams, ledger=ledger, now=now, league_name=league_name
     )
+    if not demo:
+        add_cups(state, settings, now, teams, download=not offline)
     path = write_state(state, out)
 
     new_picks: list[dict[str, Any]] = []
