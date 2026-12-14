@@ -185,6 +185,20 @@ def validate_state(d: dict, gate_keys: tuple[str, ...] = ()) -> list[str]:
             g = m["score_grid"]
             need(len(g) == 6 and all(len(r) == 6 for r in g), f"{mid} grid not 6x6")
             need(all(_is_num(c) and 0 <= c <= 1 for r in g for c in r), f"{mid} grid cells")
+        mk = m.get("markets")
+        if mk is not None:
+            for line, v in mk.get("totals", {}).items():
+                need(_is_num(v.get("over")) and _is_num(v.get("under")), f"{mid} totals {line}")
+            need(_is_num(mk["btts"]["yes"]) and _is_num(mk["btts"]["no"]), f"{mid} btts")
+            need(all(_is_num(mk["double_chance"].get(k)) for k in ("1x", "12", "x2")),
+                 f"{mid} double chance")  # fmt: skip
+            for h in mk["handicap"]:
+                need(all(_is_num(h.get(k)) for k in ("line", "win", "push", "lose")),
+                     f"{mid} handicap")  # fmt: skip
+        mt = m.get("market_totals")
+        if mt is not None:
+            need(all(_is_num(mt.get(k)) for k in ("line", "over", "under")), f"{mid} mkt totals")
+            need(mt["odds_over"] > 1 and mt["odds_under"] > 1, f"{mid} totals odds <= 1")
         pk = m.get("pick")
         need("pick" not in m or pk is None or isinstance(pk, dict), f"{mid} pick type")
         if pk:
@@ -322,6 +336,26 @@ def test_probabilities_sum_to_one(fresh_state):
         assert 0.85 < grid.sum() <= 1.0 + 1e-6  # 6+ goals is the rest
         assert m["exp_goals"]["home"] > 0 and m["exp_goals"]["away"] > 0
     assert sum(round_probs([0.33333, 0.33333, 0.33334])) == 1.0
+
+
+def test_markets_agree_with_the_model(fresh_state):
+    for m in fresh_state["upcoming"]:
+        mk, pm = m["markets"], m["p_model"]  # p_model is Dixon-Coles here: same matrix
+        assert mk["double_chance"]["1x"] == pytest.approx(pm["h"] + pm["d"], abs=1e-3)
+        assert mk["margin"]["draw"] == pytest.approx(pm["d"], abs=1e-3)
+        over = [mk["totals"][k]["over"] for k in ("0.5", "1.5", "2.5", "3.5", "4.5")]
+        assert over == sorted(over, reverse=True)
+        assert "market_totals" not in m  # the synthetic round has no over/under prices
+
+
+def test_market_totals_from_over_under_odds(settings, matches, fixtures, tmp_path):
+    fx = fixtures.copy()
+    fx["odds_avg_over25"], fx["odds_avg_under25"] = 1.8, 2.1
+    ledger = Ledger(tmp_path / "l.json", 1000.0)
+    state = build_state(settings, matches, fx, {}, ledger=ledger, backtest={}, now=NOW)
+    mt = state["upcoming"][0]["market_totals"]
+    assert mt["line"] == 2.5 and mt["odds_over"] == 1.8
+    assert mt["over"] == pytest.approx((1 / 1.8) / (1 / 1.8 + 1 / 2.1), abs=1e-4)
 
 
 def test_upcoming_are_future_kyiv_grouped_and_sorted(fresh_state):
@@ -818,3 +852,18 @@ def test_sharp_chain_pin_then_bfe_then_avg():
     mk = export.market_pre_match(df)
     np.testing.assert_allclose(mk.loc[0].to_numpy(), _fair(2.08, 3.65, 4.1))
     np.testing.assert_allclose(mk.loc[1].to_numpy(), _fair(2.4, 3.3, 3.0))
+
+
+def test_parse_fixtures_reads_over_under_odds():
+    csv = (
+        "Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5\n"
+        "E0,19/12/2026,15:00,Arsenal,Chelsea,2.0,3.5,3.8,1.85,2.0\n"
+        "E0,19/12/2026,17:30,Fulham,Everton,2.4,3.3,3.0,,\n"
+    )
+    by = parse_fixtures(csv.encode(), ["E0"]).set_index("home")
+    assert by.loc["Arsenal", "odds_avg_over25"] == 1.85
+    assert by.loc["Arsenal", "odds_avg_under25"] == 2.0
+    assert np.isnan(by.loc["Fulham", "odds_avg_over25"])
+    # files without the columns at all still parse
+    fx = parse_fixtures(FIXTURES_CSV.encode("utf-8"), ["E0"])
+    assert fx["odds_avg_over25"].isna().all()

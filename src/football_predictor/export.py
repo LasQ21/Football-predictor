@@ -41,6 +41,7 @@ from football_predictor.model.dixon_coles import DixonColes
 from football_predictor.model.elo import elo_probabilities
 from football_predictor.model.evaluate import calibration_table
 from football_predictor.model.market import devig_first_available
+from football_predictor.model.markets import devig_two_way, market_probs
 from football_predictor.model.walk_forward import blend
 from football_predictor.paper import Ledger, raw_close_odds
 from football_predictor.pipeline import PROB_COLS, common_index, evaluate_all, predict_all
@@ -295,10 +296,12 @@ def predict_upcoming(
             dc_probs = dc.predict(fx)
             xg = dc.expected_goals(fx)
             for idx, h, a in zip(fx.index, fx["home"], fx["away"], strict=True):
+                mat = dc.score_matrix(h, a)
                 extras[idx] = {
                     "lam_home": float(xg.at[idx, "lam_home"]),
                     "lam_away": float(xg.at[idx, "lam_away"]),
-                    "grid": dc.score_matrix(h, a)[:GRID_SIZE, :GRID_SIZE].tolist(),
+                    "grid": mat[:GRID_SIZE, :GRID_SIZE].tolist(),
+                    "markets": market_probs(mat),
                 }
         elif use != "elo":
             log.warning("model_fallback_to_elo", league=league, configured=use, n=len(hist))
@@ -468,6 +471,16 @@ def upcoming_block(
         if ex is not None:
             item["exp_goals"] = {"home": round(ex["lam_home"], 2), "away": round(ex["lam_away"], 2)}
             item["score_grid"] = [[round(float(c), 4) for c in row] for row in ex["grid"]]
+            item["markets"] = ex["markets"]
+            ou = devig_two_way(r.get("odds_avg_over25"), r.get("odds_avg_under25"))
+            if ou is not None:
+                item["market_totals"] = {
+                    "line": 2.5,
+                    "over": round(ou[0], 4),
+                    "under": round(ou[1], 4),
+                    "odds_over": round(float(r["odds_avg_over25"]), 2),
+                    "odds_under": round(float(r["odds_avg_under25"]), 2),
+                }
         item["pick"] = picks.get(r["match_id"])
         out.append(item)
     return out
